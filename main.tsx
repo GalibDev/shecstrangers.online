@@ -79,12 +79,14 @@ export function Homepage({initialEnglish=false,alternative=false}:{initialEnglis
     {pages.includes(page)?<Policies page={page} t={t} back={before?'#before-start':'#'}/>:
     before ? <div hidden={chat}><BeforeStart active={!chat} worldwide={worldwide} setWorldwide={setWorldwide} start={()=>changeChat(true)} t={t} showPolicy={policy=>location.hash=policy}/></div> : <main>
       {alternative?<article className="my-8">
-        <h1>{t("কীভাবে চ্যাট করবেন?","How does campus chat work?")}</h1>
+        <h1>{t("বাংলাদেশে অপরিচিতদের সঙ্গে কীভাবে চ্যাট করবেন?","How do I chat with strangers in Bangladesh?")}</h1>
         <p className="mt-4">{t("SHEC Strangers একটি স্বাধীন ছাত্র উদ্যোগ। ১৮ বছর বা তার বেশি বয়সীরা অ্যাকাউন্ট ছাড়াই চ্যাট করতে পারেন। শিক্ষার্থী পরিচয় যাচাই করা হয় না।","SHEC Strangers is an independent student community. Anyone aged 18+ can chat without an account. Student status is unverified.")}</p>
         <a className="start flex items-center justify-center gap-2" href={home+'#before-start'}>{t('চ্যাট শুরু করুন','Start Chat')} <ArrowRight/></a>
         <div className="card space-y-3">
           <h2 className="font-semibold text-xl">{t('কার সঙ্গে ম্যাচ হবে?','How does matching work?')}</h2>
           <p>{t('বাংলাদেশের কাউকে খুঁজতে বাংলাদেশ বেছে নিন। অন্য দেশের মানুষের সঙ্গেও কথা বলতে চাইলে বিশ্বব্যাপী বেছে নিন। হোমপেজে গান বা প্রযুক্তির মতো আগ্রহ বাছলে মিল আছে এমন কাউকে আগে খোঁজা হয়। মিল না পেলে একই অঞ্চলের পছন্দের সঙ্গে মানানসই অন্য কারও সঙ্গে ম্যাচ হতে পারে।','Choose Bangladesh for a local match or Worldwide to include other countries. Pick interests on the homepage to give people with shared interests priority. A random match can still happen when your region preferences fit.')}</p>
+          <h2 className="font-semibold text-xl">{t('Stranger BD বা Strangers BD-তে অনলাইনে থাকা কারও সঙ্গে কি এখানে ম্যাচ হবে?','Can I match with someone who’s online on Stranger BD or Strangers BD?')}</h2>
+          <p>{t('শুধু অন্য সাইটে অনলাইনে থাকলে এখানে ম্যাচ হবে না। SHEC Strangers-এ দুজনকেই আলাদাভাবে চ্যাট শুরু করতে হবে। এখানে নির্দিষ্ট কাউকে খুঁজে নেওয়ার সুযোগ নেই।','SHEC Strangers matches people who start a chat here. Being online on another site won’t put someone in this queue. You can choose interests and a region, but you can’t request a specific person.')}</p>
           <h2 className="font-semibold text-xl">{t('প্রথম বার্তায় কী লিখবেন?','How can two strangers chat without sharing personal details?')}</h2>
           <p>{t('ঠিকানা বা ফোন নম্বর না চেয়েও আলাপ জমতে পারে। জিজ্ঞেস করুন, “বর্ষার দিনে কোন গানটা বারবার শোনেন?” নিজের পছন্দের একটা গানের কথাও বলতে পারেন।','Try asking “Which song would you put on for a rainy evening?” Share your own pick, then ask what they like about theirs. You can skip names, phone numbers and exact locations.')}</p>
           <h2 className="font-semibold text-xl">{t('অস্বস্তি লাগলে কী করবেন?','What if the conversation feels uncomfortable?')}</h2>
