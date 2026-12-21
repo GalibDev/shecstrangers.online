@@ -37,7 +37,10 @@ body:has(.session) { overflow:hidden }
 .composer { padding-top:8px; flex-direction:row; direction:ltr }
 .composer>button[type="button"] { order:-1 }
 .composer div { min-width:0; flex:1; border:1px solid #E4DDF3; border-radius:25px; background:white; padding-left:12px }
-.composer input { min-width:0; width:100%; font-size:16px }
+.composer input { min-width:0; width:100%; font-size:16px; border:0; background:transparent; caret-color:#6D28D9 }
+.composer input:focus { outline:none }
+.composer div:focus-within { border-color:#8B5CF6; box-shadow:0 0 0 3px #6D28D91A }
+@media(forced-colors:active){.composer div:focus-within{outline:2px solid Highlight}}
 .composer button { min-width:40px; height:44px; border-radius:24px; gap:5px }
 .composer>button { background:#6D28D9; color:white; padding:0 12px; font-weight:600 }
 .composer button:disabled { opacity:.55 }
