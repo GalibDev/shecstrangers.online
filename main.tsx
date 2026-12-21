@@ -1,4 +1,5 @@
 import {SavedChats} from './SavedChats'
+import {Share} from './Share'
 import {Seo,guide} from './Seo'
 import {lazy, Suspense} from 'react'
 const Chat=lazy(()=>import('./Chat').then(module=>({default:module.Chat})))
@@ -69,6 +70,7 @@ export function Homepage({initialEnglish=false,alternative=false}:{initialEnglis
       <div className="flex items-center gap-2 font-bold tracking-tight">
         <img className="logo" src="/brand-assets/logo-header.webp" width="480" height="132" alt="SHEC Strangers"/>
       </div>
+      <Share t={t}/>
       <a className="pill flex items-center gap-2" href={(english?'/':'/en/')+(alternative?guide:'')} hrefLang={english?'bn':'en'} onClick={e=>{
         if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.button!==0)return
         e.preventDefault()

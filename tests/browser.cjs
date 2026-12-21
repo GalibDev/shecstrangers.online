@@ -46,6 +46,12 @@ async function test() {
     for(const p of [a,b]){
       const room=await p.evaluate(()=>history.state.room)
       assert(room)
+      await p.fill('.composer input','private draft')
+      await p.click('.share-trigger')
+      await p.click('.share-close')
+      assert.equal(await p.inputValue('.composer input'),'private draft')
+      assert.equal(await p.evaluate(()=>history.state.room),room)
+      await p.fill('.composer input','')
       await p.reload()
       await p.getByText('Connected',{exact:true}).waitFor()
       assert.equal(await p.evaluate(()=>history.state.room),room)

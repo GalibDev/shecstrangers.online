@@ -66,3 +66,28 @@ div:has(> .before) + footer { margin-top:0 }
 .community { max-width:48ch; margin:12px auto 0; text-align:center; text-wrap:balance; font-size:14px; color:#635977 }
 .pill[aria-pressed=true],main>a.underline { color:#6D28D9 }
 .start:enabled:hover { background:#5B21B6 }
+.share-trigger { margin-left:auto; margin-right:9px; flex:none; width:42px; height:42px; border-radius:50%; color:white; background:#6D28D9 }
+.share-trigger:hover,.share-trigger[aria-expanded=true] { background:#5B21B6 }
+header>.pill { flex:none }
+header>div:first-child { min-width:0; margin-right:10px }
+header .logo { max-width:100% }
+body:has(.share-panel[open]) { overflow:hidden }
+.share-panel { position:fixed; inset:var(--share-top) var(--share-right) auto auto; margin:0; width:296px; max-width:calc(100vw - 24px); max-height:calc(100dvh - var(--share-top) - 10px); padding:0; box-shadow:0 12px 40px #30105724; color:#201437; font-size:16px }
+.share-panel::backdrop { background:transparent }
+.share-panel>div { padding:12px }
+.share-panel h2 { font-size:17px; padding-left:9px; font-weight:700 }
+.share-panel .share-close { border-radius:50%; width:40px; height:40px; color:#635977 }
+.share-panel a,.share-panel>div>button { display:flex; align-items:center; justify-content:flex-start; width:100%; gap:12px; padding:12px; min-height:48px; font-weight:500; border-radius:13px }
+.share-panel a:hover,.share-panel button:hover { background:#F5F3FF }
+.share-panel a:focus-visible { outline:2px solid #6D28D9 }
+.share-panel a:first-of-type svg { color:#13864e }
+.share-panel a:last-of-type svg { color:#1766dc }
+.share-panel>div>button svg { color:#6D28D9 }
+.share-panel .share-copy { background:#EDE9FE; color:#5B21B6; margin-top:5px }
+.share-panel input,.share-panel p { width:100%; padding:10px; font-size:14px }
+@media(max-width:640px){
+  .share-panel { inset:auto 0 0; width:100%; max-width:100%; max-height:90dvh; border-radius:24px 24px 0 0 }
+  .share-panel::backdrop { background:#20143759 }
+  .share-panel>div { padding:16px 18px calc(18px + env(safe-area-inset-bottom)) }
+  .share-panel h2 { font-size:19px }
+}
