@@ -38,11 +38,26 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
   const [action,setAction] = useState<Action>('next')
   const modal = useRef<HTMLDialogElement>(null)
   const menu = useRef<HTMLDetailsElement>(null)
+  const badge=useRef<HTMLButtonElement>(null)
+  const warning=useRef<HTMLElement>(null)
+  const [warningMode,setWarningMode]=useState<'toast'|'details'|'closed'>('closed')
+  useEffect(()=>{
+    setWarningMode(state.strike?'toast':'closed')
+  },[state.strike,state.strikeEvent])
+  useEffect(()=>{
+    if(warningMode!=='toast')return
+    const timer=window.setTimeout(()=>setWarningMode('closed'),5000)
+    return ()=>clearTimeout(timer)
+  },[warningMode,state.strikeEvent])
   useEffect(()=>{
     // On iOS a button tap can blur the summary before click, with no relatedTarget.
     function outside(event:Event){
       const panel=menu.current
       if(panel?.open&&!event.composedPath().includes(panel))panel.open=false
+      if(warning.current&&!event.composedPath().includes(warning.current)&&
+        badge.current&&!event.composedPath().includes(badge.current)){
+        setWarningMode(mode=>mode==='details'?'closed':mode)
+      }
     }
     document.addEventListener('pointerdown',outside,true)
     document.addEventListener('focusin',outside,true)
@@ -206,10 +221,21 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
       <p className="tip"><ShieldCheck/>{t('সবার সঙ্গে সম্মানজনক আচরণ করুন।','Treat everyone with respect.')}</p>
       <button className="pill mx-auto bg-white" onClick={leave}><X size={18}/>{t('খোঁজা বন্ধ করুন','Cancel search')}</button>
       {!state.invited&&again}
-    </main> : <main key="room" className="room">
+    </main> : <main key="room" className="room" onKeyDown={e=>{
+      if(e.key==='Escape'&&warningMode!=='closed'){
+        if(warning.current?.contains(e.target as Node))badge.current?.focus()
+        setWarningMode('closed')
+      }
+    }}>
       <div className="peer card">
         <span className={connected?'bg-green-600':'bg-stone-400'}/>
         <div><strong>{t('অপরিচিত','Stranger')}</strong><p role="status">{labels[status]}</p></div>
+        {level>0&&<button ref={badge} type="button" className="strike-badge" data-level={level}
+          aria-label={warningTitle+' '+level.toLocaleString(language)+'/'+t('৬','6')}
+          aria-expanded={warningMode!=='closed'} aria-controls="strike-details"
+          onClick={()=>setWarningMode(mode=>mode==='details'?'closed':'details')}>
+          <ShieldAlert size={17} aria-hidden="true"/>{level.toLocaleString(language)}/{t('৬','6')}
+        </button>}
         {!suspended&&<details ref={menu} onKeyDown={e=>{
           if(e.key==='Escape'){
             e.currentTarget.open=false
@@ -297,13 +323,16 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
         <blockquote>{reply.mine?t('আপনি','You'):t('অপরিচিত','Stranger')} · {reply.text.slice(0,100)}</blockquote>
         <button aria-label={t('উত্তর বাতিল','Cancel reply')} onClick={()=>setReply(undefined)}><X size={18}/></button>
       </div>}
-      {level>0&&<aside className="strike-panel" role="alert">
+      {level>0&&warningMode!=='closed'&&<div className="strike-anchor">
+        <aside key={state.strikeEvent} ref={warning} id="strike-details" className="strike-panel" role="alert">
         <div><ShieldAlert size={17} aria-hidden="true"/><strong>{warningTitle}</strong>
-          <b>{level.toLocaleString(language)}/{t('৬','6')}</b></div>
+          <b>{level.toLocaleString(language)}/{t('৬','6')}</b>
+          <button type="button" aria-label={t('সতর্কতা বন্ধ করুন','Close warning')}
+            onClick={()=>{setWarningMode('closed');badge.current?.focus()}}><X size={18}/></button></div>
         <p>{t('বার্তা পাঠানো হয়নি। গালাগালি, হয়রানি, ব্যক্তিগত তথ্য, লিংক বা স্প্যাম নিষিদ্ধ।','Message blocked. Remove profanity, harassment, personal details, links or spam.')} {next}</p>
         <div className="strike-meter" aria-hidden="true">{Array.from({length:6},(_,i)=><i key={i} className={i<level?'filled':''}/>)}</div>
         <small>{t('৩০ দিন নিয়ম মেনে চললে সতর্কতা রিসেট হবে।','Strikes reset after 30 days without a violation.')}</small>
-      </aside>}
+        </aside></div>}
       <form className="composer" onSubmit={e=>{
         e.preventDefault()
         if(!connected || !draft.trim()) return

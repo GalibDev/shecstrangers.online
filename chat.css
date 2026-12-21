@@ -55,7 +55,16 @@ body:has(.session) { overflow:hidden }
 .quote-row{display:flex;align-items:center;justify-content:space-between;background:#F5F3FF;padding:4px 8px;border-radius:14px}
 .react-picker .pill{padding:0;min-width:44px;justify-content:center}
 .react-picker .pill:first-child:not(.text-xl){padding:0 12px}
-.strike-panel{margin-top:6px;padding:9px 12px;border:1px solid #f4b7b7;border-radius:14px;background:#fff1f1;font-size:14px;line-height:1.35;max-height:42%;overflow:auto;flex-shrink:0}
+.peer .strike-badge{margin-left:auto;width:auto;flex:none;gap:4px;min-height:36px;padding:5px 10px;border-radius:24px;font-size:14px;font-weight:600;color:#991b1b;background:#fee2e2}
+.peer .strike-badge[data-level="1"]{color:#854d0e;background:#fef3c7}
+.peer .strike-badge[data-level="2"]{color:#9a3412;background:#ffedd5}
+.peer .strike-badge:hover,.peer .strike-badge[aria-expanded=true]{box-shadow:inset 0 0 0 1px currentColor}
+.peer .strike-badge+details{margin-left:0}
+@media(max-width:400px){.peer:has(.strike-badge){gap:8px;padding-inline:10px}}
+.strike-anchor{position:relative;z-index:1;height:0;flex:none}
+.strike-panel{position:absolute;inset:auto 0 0;margin:auto;width:min(100%,480px);padding:9px 12px;border:1px solid #f4b7b7;border-radius:14px;background:#fff1f1;box-shadow:0 6px 22px #2014371c;font-size:14px;line-height:1.35;max-height:min(42dvh,calc(var(--vh,100dvh) * .46));overflow:auto}
+.strike-panel button{width:32px;height:32px;border-radius:50%;flex:none}
+.strike-panel button:hover{background:#fee2e2}
 .strike-panel>div{display:flex;align-items:center;gap:6px;color:#b91c1c}
 .strike-panel strong{font-size:16px}
 .strike-panel b{margin-left:auto}

@@ -2,7 +2,7 @@ import { parseServerEvent,reactions,type ClientEvent,type ServerEvent,type React
 
 export type Status = 'searching'|'connected'|'reconnecting'|'disconnected'|'ended'|'error'|'expired'
 export type Message = { id:number;text:string;mine:boolean;time:number;reply?:number;myReaction?:Reaction;theirReaction?:Reaction;seen?:boolean;delivered?:boolean }
-export type Snapshot = { status:Status;offer?:string;requested?:boolean;invited?:boolean;strike?:number;messages:Message[];typing:boolean;count?:number;rejected?:boolean;notice?:'capacity'|'reported'|'blocked'|'unsafe'|'moderation' }
+export type Snapshot = { status:Status;offer?:string;requested?:boolean;invited?:boolean;strike?:number;strikeEvent?:number;messages:Message[];typing:boolean;count?:number;rejected?:boolean;notice?:'capacity'|'reported'|'blocked'|'unsafe'|'moderation' }
 export interface ChatService {
   search(options:Choice,resumeRoom?:string):void
   send(text:string,reply?:number):boolean
@@ -211,7 +211,7 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
         publish({messages:state.messages.map(m=>m.id===e.id?{...m,[e.mine?'myReaction':'theirReaction']:e.emoji??undefined}:m)})
         break
       case 'strike':
-        publish({strike:e.level,notice:'unsafe',rejected:false})
+        publish({strike:e.level,strikeEvent:(state.strikeEvent??0)+1,notice:'unsafe',rejected:false})
         if(e.level>=3&&e.level<=5)fail('ended')
         break
       case 'message':
