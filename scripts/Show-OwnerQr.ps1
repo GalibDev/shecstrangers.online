@@ -1,4 +1,4 @@
-param([switch]$Production,[switch]$SelfTest,[ValidateSet('Owner','Admin1','Admin2')][string]$Account='Owner')
+param([switch]$Production,[switch]$SelfTest,[ValidateSet('Owner','Admin1','Admin2','Admin3')][string]$Account='Owner')
 # Run in Windows PowerShell as the Windows user who provisioned the account.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -36,7 +36,7 @@ for($y=0;$y -lt $rows.Count;$y++){
 $g.Dispose()
 if(!$SelfTest){
     $f=[Windows.Forms.Form]::new()
-    $f.Text='SHEC Strangers - Google Authenticator - Scan privately'
+    $f.Text="SHEC Strangers - $label - Scan privately"
     $f.ClientSize=$pic.Size
     $f.BackgroundImage=$pic
     $f.StartPosition='CenterScreen'

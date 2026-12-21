@@ -5,9 +5,9 @@ import {unstable_dev} from 'wrangler'
 import {setTimeout as sleep} from 'node:timers/promises'
 
 test('owner OIDC flow, one-use state, gate binding, MFA, CSRF, maintenance and revocation',async t=>{
-  const key=randomBytes(20),one=randomBytes(20),two=randomBytes(20)
+  const key=randomBytes(20),one=randomBytes(20),two=randomBytes(20),three=randomBytes(20)
   const dev=await unstable_dev('tests/owner-worker.ts',{config:'wrangler.jsonc',ip:'127.0.0.1',port:0,inspectorPort:0,
-    vars:{ADMIN1_EMAIL:'one@example.invalid',ADMIN2_EMAIL:'two@example.invalid',
+    vars:{ADMIN3_EMAIL:'three@example.invalid',ADMIN3_TOTP:three.toString('base64'),ADMIN1_EMAIL:'one@example.invalid',ADMIN2_EMAIL:'two@example.invalid',
       ADMIN1_TOTP:one.toString('base64'),ADMIN2_TOTP:two.toString('base64'),GOOGLE_CLIENT_ID:'mock',GOOGLE_CLIENT_SECRET:crypto.randomUUID(),OWNER_EMAIL:'owner@example.invalid',OWNER_TOTP:key.toString('base64')},
     local:true,persist:false,logLevel:'error',experimental:{disableExperimentalWarning:true,disableDevRegistry:true,watch:false}})
   t.after(()=>dev.stop())
@@ -156,7 +156,7 @@ test('owner OIDC flow, one-use state, gate binding, MFA, CSRF, maintenance and r
   const change=(user,csrf,target,enabled)=>request(access,user,JSON.stringify({target,enabled}),{...headers,'x-csrf-token':csrf,'x-actor':'owner'})
   assert.equal((await begin('outsider')).status,403)
   const roster=await (await request(access,session)).json()
-  assert.deepEqual(roster.map(row=>row.account),['admin1','admin2'])
+  assert.deepEqual(roster.map(row=>row.account),['admin1','admin2','admin3'])
   assert.equal((await change(session,token,'owner',false)).status,403)
   assert.equal((await change(session,'bad','admin1',false)).status,403)
   async function loginAdmin(name,seed){
@@ -200,6 +200,12 @@ test('owner OIDC flow, one-use state, gate binding, MFA, CSRF, maintenance and r
   }
   const admin1=await loginAdmin('one',one)
   const admin2=await loginAdmin('two',two)
+  const admin3=await loginAdmin('three',three)
+  assert.equal(roster[2].email,'three@example.invalid')
+  assert.equal((await change(session,token,'admin3',false)).status,204)
+  assert.equal((await request(stats,admin3)).status,403)
+  assert.equal((await change(session,token,'admin3',true)).status,204)
+  assert.equal((await request(stats,admin3)).status,403)
   assert.equal((await change(session,token,'admin1',false)).status,204)
   assert.equal((await request(stats,admin1)).status,403)
   assert.equal((await request('/api/admin/words',admin1)).status,403)

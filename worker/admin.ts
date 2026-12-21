@@ -10,7 +10,7 @@ import {dashboard,page} from './dashboard'
 export type AdminConfig={
   STAGING_PASSWORD?:string
   GOOGLE_CLIENT_ID?:string;GOOGLE_CLIENT_SECRET?:string;OWNER_EMAIL?:string;OWNER_TOTP?:string
-  ADMIN1_EMAIL?:string;ADMIN2_EMAIL?:string;ADMIN1_TOTP?:string;ADMIN2_TOTP?:string
+  ADMIN1_EMAIL?:string;ADMIN2_EMAIL?:string;ADMIN1_TOTP?:string;ADMIN2_TOTP?:string;ADMIN3_EMAIL?:string;ADMIN3_TOTP?:string
 }
 const deny=(status=403)=>new Response(null,{status})
 const random=()=>crypto.randomUUID()+crypto.randomUUID()
@@ -30,9 +30,9 @@ async function form(req:Request){
 export async function ownerRoute(req:Request,env:Env&AdminConfig,gate:string|null,provider=exchange){
   const {GOOGLE_CLIENT_ID:client,GOOGLE_CLIENT_SECRET:secret,OWNER_EMAIL:email,OWNER_TOTP:seed}=env
   if(!client||!secret||!email||!seed||env.SHARDS!=='1')return deny()
-  const emails=[email,env.ADMIN1_EMAIL,env.ADMIN2_EMAIL].map(e=>e?.trim().toLowerCase()||'')
-  const seeds=[seed,env.ADMIN1_TOTP,env.ADMIN2_TOTP]
-  if(emails.some(e=>!e)||new Set(emails).size!==3||seeds.some(k=>!k||atob(k).length!==20)||new Set(seeds.map(k=>atob(k!))).size!==3)return deny()
+  const emails=[email,env.ADMIN1_EMAIL,env.ADMIN2_EMAIL,env.ADMIN3_EMAIL].map(e=>e?.trim().toLowerCase()||'')
+  const seeds=[seed,env.ADMIN1_TOTP,env.ADMIN2_TOTP,env.ADMIN3_TOTP]
+  if(emails.some(e=>!e)||new Set(emails).size!==accounts.length||seeds.some(k=>!k||atob(k).length!==20)||new Set(seeds.map(k=>atob(k!))).size!==accounts.length)return deny()
   const url=new URL(req.url),path=url.pathname
   const get=req.method==='GET',post=req.method==='POST'
   if((!get&&!post)||req.headers.has('Upgrade')||(post&&req.headers.get('Origin')!==url.origin))return deny()
@@ -91,7 +91,7 @@ export async function ownerRoute(req:Request,env:Env&AdminConfig,gate:string|nul
     if(!p.ok)return p.status===403?restart():deny(p.status)
     const {csrf,account}=await p.json<{csrf:string;account:typeof accounts[number]}>()
     const prompt=(status=200)=>page('Authenticator check',`<section>
-      <p>SHEC Strangers ${account==='owner'?'Owner':account==='admin1'?'Admin1':'Admin2'} · Google sign-in এর ৩ মিনিটের মধ্যে কোড দিন।</p>
+      <p>SHEC Strangers ${account[0].toUpperCase()+account.slice(1)} · Google sign-in এর ৩ মিনিটের মধ্যে কোড দিন।</p>
       ${status===403?'<p role="alert">কোডটি মেলেনি, মেয়াদ শেষ হয়েছে বা আগেই ব্যবহৃত হয়েছে। নতুন কোড দিয়ে চেষ্টা করুন।</p>':''}
       <form method="post" action="/admin/mfa">
       <input type="hidden" name="csrf" value="${csrf}"><label>Six-digit code

@@ -2,7 +2,7 @@
 type Flow={id:string;binding:string;gate:string;expires:number;nonce:string;verifier:string;state:string}
 type Ticket={id:string;binding:string;gate:string;expires:number;sub:string;csrf:string}
 export const adminTTL=(remember:boolean)=>remember?30*86400:900
-export const accounts=['owner','admin1','admin2'] as const
+export const accounts=['owner','admin1','admin2','admin3'] as const
 export function ownerState(kv:DurableObjectStorage['kv'],data:Record<string,string>,limit:(key:string,n:number)=>boolean){
   const deny=(status=403)=>new Response(null,{status})
   const now=Date.now()
