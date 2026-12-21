@@ -6,7 +6,7 @@ export function Seo({en,alternative}:{en:boolean;alternative:boolean}){
   const url=site+(en?'en/':'')+path
   const title=(alternative
     ? en?'How to chat with strangers in Bangladesh':'বাংলাদেশে অপরিচিতদের সঙ্গে চ্যাট করার গাইড'
-    : en?'Anonymous chat for Shyamoli Engineering College students':'শ্যামলী ইঞ্জিনিয়ারিং কলেজের শিক্ষার্থীদের জন্য বেনামি চ্যাট')+' | SHEC Strangers'
+    : en?'Shyamoli Engineering College student chat':'শ্যামলী ইঞ্জিনিয়ারিং কলেজের শিক্ষার্থীদের জন্য বেনামি চ্যাট')+' | SHEC Strangers'
   const description=alternative
     ? en?'Learn how to start an anonymous campus chat in Bangla or English, find a match in Bangladesh and block or report someone on SHEC Strangers. Ages 18+.'
       :'SHEC Strangers-এ বাংলাদেশ বেছে নিয়ে কীভাবে বাংলা বা ইংরেজিতে পরিচয় গোপন রেখে চ্যাট করবেন, ম্যাচ খুঁজবেন ও প্রয়োজনে রিপোর্ট করবেন তা জানুন। বয়স ১৮+।'
