@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /_login
+Sitemap: https://shecstrangers.online/sitemap.xml

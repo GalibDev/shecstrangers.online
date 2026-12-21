@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY, shard INTEGER NOT NULL, room TEXT NOT NULL, reporter TEXT NOT NULL, subject TEXT NOT NULL, category TEXT NOT NULL, details TEXT NOT NULL, evidence TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, reviewed INTEGER NOT NULL DEFAULT 0, UNIQUE(room, reporter));
+CREATE INDEX IF NOT EXISTS reports_expiry ON reports(expires);
+CREATE INDEX IF NOT EXISTS reports_queue ON reports(shard,created DESC);
+CREATE TABLE IF NOT EXISTS bans(subject TEXT PRIMARY KEY, shard INTEGER NOT NULL, expires INTEGER, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS bans_active ON bans(shard,expires);
+CREATE TABLE IF NOT EXISTS blocks(shard INTEGER NOT NULL, blocker TEXT NOT NULL, subject TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(blocker,subject));
+CREATE INDEX IF NOT EXISTS blocks_active ON blocks(shard,expires);
+CREATE TABLE IF NOT EXISTS daily_stats(day TEXT NOT NULL, shard INTEGER NOT NULL, sessions INTEGER NOT NULL DEFAULT 0, matches INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day,shard));
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS moderation_actions(id TEXT PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS actions_date ON moderation_actions(created);

@@ -1,0 +1,583 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {setTimeout as sleep} from 'node:timers/promises'
+import {unstable_dev} from 'wrangler'
+import WebSocket from 'ws'
+import {choose,parseEvent} from '../protocol.ts'
+
+test('both region constraints, self exclusion, interest priority and fresh fallback',()=>{
+  const me={sid:'a',bd:true,worldwide:false,last:'',interests:['Tech']}
+  const remote={...me,sid:'b',bd:false,worldwide:true}
+  const local={...me,sid:'c',interests:[]}
+  const shared={...me,sid:'d'}
+  assert.equal(choose(me,[me,remote]),undefined)
+  assert.equal(choose(remote,[me]),undefined)
+  assert.equal(choose(remote,[{...me,worldwide:true}]).sid,'a')
+  assert.equal(choose(me,[local,shared]),shared)
+  assert.equal(choose({...me,last:'d'},[shared,local]),local)
+  assert.equal(choose(me,[local]),local)
+})
+
+test('strict input schemas',()=>{
+  for(const event of [null,{},[],{type:'cancel',room:'x'},{type:'join',interests:['unknown'],worldwide:true},
+    ...['','   ','x'.repeat(1001),5].map(text=>({type:'send',text,seq:1,room:crypto.randomUUID()}))])
+    assert.equal(parseEvent(JSON.stringify(event),1000),null)
+  assert.equal(parseEvent('{',1000),null)
+})
+
+async function server(t,vars={},entry='tests/runtime.ts') {
+  const dev=await unstable_dev(entry,{config:'wrangler.jsonc',port:0,inspectorPort:0,local:true,
+    persist:false,logLevel:'error',vars:{LOCAL_TEST:"1",...vars},experimental:{disableExperimentalWarning:true,disableDevRegistry:true,watch:false}})
+  const origin='http://127.0.0.1:'+dev.port
+  const sockets=[]
+  t.after(async()=>{for(const ws of sockets) ws.terminate();await dev.stop()})
+  const challenge=async()=>{
+    const r=await fetch(origin+'/api/verification',{method:'POST',headers:{origin}})
+    assert.equal(r.status,200)
+    return (await r.json()).test
+  }
+  const issue=async(from=origin,token,cookie='')=>fetch(origin+'/api/session',{method:'POST',headers:{origin:from,cookie,'Content-Type':'application/json'},
+    body:JSON.stringify({consent:true,token:token??(vars.LOCAL?await challenge():'disabled')})})
+  const api=(path,data,fixture=false)=>fetch(origin+path,{method:data?'POST':'GET',headers:{origin,'Content-Type':'application/json',...(fixture?{'test-actor':'fixture'}:{})},body:data?JSON.stringify(data):undefined})
+  async function session() {
+    const res=await issue()
+    assert.equal(res.status,204)
+    return res.headers.get('set-cookie').split(';')[0]
+  }
+  function open(cookie,from=origin) {
+    const ws=new WebSocket(origin+'/api/ws',{headers:{cookie,origin:from}})
+    sockets.push(ws)
+    const events=[]
+    ws.on('message',raw=>events.push(JSON.parse(String(raw))))
+    ws.on('error',()=>{})
+    ws.on('unexpected-response',(_,res)=>{events.push({type:'http',status:res.statusCode});res.resume();ws.terminate()})
+    return {
+      events,ws,send:e=>ws.send(JSON.stringify(e)),
+      async take(type,timeout=3000) {
+        const end=Date.now()+timeout
+        while(Date.now()<end) {
+          const i=events.findIndex(e=>e.type===type)
+          if(i>=0) return events.splice(i,1)[0]
+          await sleep(15)
+        }
+        assert.fail('Missing '+type+'; got '+events.map(e=>e.type))
+      }
+    }
+  }
+  return {issue,session,open,challenge,api}
+}
+test('no public admission by default',async t=>{
+  const {issue}=await server(t)
+  assert.equal((await issue()).status,503)
+})
+const join={type:'join',worldwide:false,interests:['Music']}
+test('release flag cannot enable a local simulator, preview host or forged admission headers',async t=>{
+  const {api}=await server(t,{PUBLIC_MATCHMAKING:'1',LOCAL:'1',LOCAL_TEST:'1'})
+  assert.equal((await api('/api/session',{consent:true,token:'test'})).status,503)
+})
+test('Wrangler sockets: auth, concurrency, membership, receipts, replay, reconnect, cleanup, next and cancel',async t=>{
+  const {issue,session,open}=await server(t,{LOCAL:'1',GRACE_SECONDS:'1',MAX_CONNECTIONS:'4'})
+  assert.equal((await issue('https://invalid.example')).status,403)
+  assert.equal((await open('').take('http')).status,401)
+  const ids=await Promise.all(Array.from({length:5},session))
+  assert.equal((await open(ids[0],'https://invalid.example').take('http')).status,403)
+  const peers=ids.slice(0,4).map(id=>open(id))
+  await Promise.all(peers.map(p=>p.take('ready')))
+  assert.equal((await open(ids[0]).take('http')).status,409)
+  assert.equal((await open(ids[4]).take('http')).status,503)
+  for(const p of peers)p.send(join)
+  const matches=await Promise.all(peers.map(p=>p.take('match')))
+  const room=matches[0].room
+  assert.equal(new Set(matches.map(m=>m.room)).size,2)
+  const [a,b]=peers.filter((_,i)=>matches[i].room===room)
+  const [c,d]=peers.filter((_,i)=>matches[i].room!==room)
+  const send={type:'send',room,text:'hello',seq:1}
+  c.send(send)
+  assert.equal((await c.take('error')).code,'room')
+  a.send(send);a.send(send)
+  const message=await b.take('message')
+  assert.equal((await a.take('message')).id,message.id)
+  for(const type of ['delivered','seen']){
+    b.send({type,room,id:message.id})
+    assert.equal((await a.take(type)).id,message.id)
+  }
+  assert(!b.events.some(e=>e.type==='message'))
+  a.ws.terminate()
+  await b.take('reconnecting')
+  b.send({type:'typing',room})
+  b.send({type:'seen',room,id:message.id})
+  assert.equal((await open(ids[4]).take('http')).status,503)
+  const again=open(ids[0])
+  assert.equal((await again.take('match')).room,room)
+  await b.take('match')
+  assert(!b.events.some(e=>e.type==='error'))
+  again.send({...send,seq:2})
+  assert.equal((await b.take('message')).id,2)
+  again.ws.terminate()
+  await b.take('reconnecting')
+  await b.take('disconnected',5000)
+  b.send(join)
+  await b.take('searching')
+  b.send({type:'cancel'})
+  await b.take('cancelled')
+  c.send({type:'next',room:matches[peers.indexOf(c)].room})
+  await d.take('disconnected')
+  await c.take('searching')
+  b.send(join)
+  const newMatch=await b.take('match')
+  assert.notEqual(newMatch.room,room)
+  b.send(send)
+  assert.equal((await b.take('error')).code,'room')
+  for(let seq=1;seq<=11;seq++) b.send({...send,room:newMatch.room,seq})
+  assert.equal((await b.take('error')).code,'limit')
+})
+test('active messages renew both sessions past expiry and preserve reconnect without extra slots',async t=>{
+  const {session,open}=await server(t,{LOCAL:'1',SESSION_SECONDS:'5',MAX_SESSIONS:'2'})
+  const left=await session(),right=await session()
+  const a=open(left),b=open(right)
+  await Promise.all([a.take('ready'),b.take('ready')])
+  const room=await match(a,b)
+  await sleep(3000)
+  a.send({type:'send',room,seq:1,text:'hello'})
+  await b.take('message')
+  await sleep(2300)
+  b.ws.close(1000)
+  await a.take('reconnecting')
+  const back=open(right)
+  assert.equal((await back.take('match')).room,room)
+  await a.take('match')
+  back.send({type:'send',room,seq:1,text:'still here'})
+  await a.take('message')
+  assert.equal((await a.take('message')).text,'still here')
+})
+test('session alarm expires waiting socket and rejects old cookie',async t=>{
+  const {session,open}=await server(t,{LOCAL:'1',SESSION_SECONDS:'2'})
+  const cookie=await session()
+  const a=open(cookie)
+  await a.take('ready')
+  a.send(join)
+  await a.take('searching')
+  await a.take('expired',6000)
+  assert.equal((await open(cookie).take('http')).status,401)
+})
+test('real socket attachments restore queue, peer routing and sequence after map loss',async t=>{
+  const {session,open}=await server(t,{LOCAL:'1'},'tests/restore-worker.ts')
+  const a=open(await session()), b=open(await session())
+  await Promise.all([a.take('ready'),b.take('ready')])
+  a.send(join)
+  await a.take('searching')
+  b.send(join)
+  const {room}=await a.take('match')
+  assert.equal((await b.take('match')).room,room)
+  const send={type:'send',text:'first',seq:1,room}
+  a.send(send)
+  a.send(send)
+  a.send({...send,text:'second',seq:2})
+  assert.equal((await b.take('message')).text,'first')
+  assert.equal((await b.take('message')).text,'second')
+  b.send({...send,text:'reply'})
+  assert.equal((await a.take('message')).id,1)
+  assert.equal((await a.take('message')).id,2)
+  assert.equal((await a.take('message')).id,3)
+})
+test('talk again requires mutual consent, isolates old rooms and cancels on new chat',async t=>{
+  const {session,open}=await server(t,{LOCAL:'1'})
+  const a=open(await session()),b=open(await session()),outsider=open(await session())
+  await Promise.all([a,b,outsider].map(p=>p.take('ready')))
+  const room=await match(a,b)
+  a.send({type:'finish',room})
+  await a.take('offer');await b.take('offer')
+  for(const p of [a,a,outsider])p.send({type:'again',room})
+  assert.equal((await b.take('invitation')).room,room)
+  await sleep(80)
+  assert(!b.events.some(e=>e.type==='invitation'))
+  assert(!outsider.events.some(e=>e.type==='invitation'))
+  assert(!a.events.some(e=>e.type==='match'))
+  b.send({type:'again',room})
+  const next=(await b.take('match')).room
+  assert.notEqual(next,room)
+  assert.equal((await a.take('match')).room,next)
+  a.send({type:'send',room,seq:1,text:'old'})
+  assert.equal((await a.take('error')).code,'room')
+  b.send({type:'finish',room:next})
+  await a.take('offer');await b.take('offer')
+  a.send({type:'again',room:next})
+  b.send(join)
+  await a.take('withdraw')
+  await b.take('searching')
+})
+test('Next allows mutual return only while waiting and removes stale queue entries',async t=>{
+  const {session,open}=await server(t,{LOCAL:'1'})
+  const a=open(await session()),b=open(await session()),c=open(await session())
+  await Promise.all([a,b,c].map(p=>p.take('ready')))
+  const room=await match(a,b)
+  a.send({type:'next',room})
+  await a.take('searching')
+  await a.take('offer');await b.take('offer')
+  b.send({type:'again',room});a.send({type:'again',room})
+  const second=(await a.take('match')).room
+  assert.equal((await b.take('match')).room,second)
+  assert.notEqual(second,room)
+  a.send({type:'next',room:second})
+  await b.take('offer')
+  c.send(join)
+  await b.take('withdraw')
+  assert.equal((await a.take('match')).room,(await c.take('match')).room)
+})
+test('normal background close reserves the slot until explicit end',async t=>{
+  const {session,open}=await server(t,{LOCAL:'1',MAX_CONNECTIONS:'2'})
+  const [left,right,extra]=await Promise.all([session(),session(),session()])
+  const a=open(left),b=open(right)
+  await Promise.all([a.take('ready'),b.take('ready')])
+  const room=await match(a,b)
+  a.send({type:'probe',room})
+  assert.equal((await a.take('alive')).room,room)
+  b.ws.close(1000)
+  await a.take('reconnecting')
+  assert.equal((await open(extra).take('http')).status,503)
+  a.send({type:'disconnect',room})
+  await a.take('ended')
+  await open(extra).take('ready')
+})
+test('both peers resume together and online counts use live sessions',async t=>{
+  const {session,open}=await server(t,{LOCAL:'1',GRACE_SECONDS:'5'})
+  const left=await session(),right=await session()
+  const a=open(left), b=open(right)
+  await Promise.all([a.take('ready'),b.take('ready')])
+  a.send(join)
+  assert.equal((await a.take('online')).count,2)
+  b.send(join)
+  const {room}=await a.take('match')
+  await b.take('match')
+  a.ws.terminate()
+  await b.take('reconnecting')
+  b.ws.terminate()
+  await sleep(150)
+  const first=open(left)
+  await first.take('reconnecting')
+  const second=open(right)
+  assert.equal((await first.take('match')).room,room)
+  assert.equal((await second.take('match')).room,room)
+  second.send({type:'disconnect',room})
+  await first.take('disconnected')
+  await second.take('ended')
+})
+
+test('Turnstile response and content guards',async()=>{
+  const {verify,unsafe}=await import('../worker/security.ts')
+  const valid={success:true,action:'match',hostname:'localhost',challenge_ts:new Date().toISOString()}
+  const check=changes=>verify('response','test-secret','localhost',async()=>Response.json({...valid,...changes}))
+  assert.equal(await check({}),true)
+  for(const changes of [{success:false},{hostname:'elsewhere'},{action:'another'},{challenge_ts:new Date(Date.now()-301000).toISOString()}])
+    assert.equal(await check(changes),false)
+  assert.equal(await verify('','s','localhost'),false)
+  for(const text of ['https://example.org','test@example.org','০১৭১২৩৪৫৬৭৮','a'.repeat(24)])assert(unsafe(text))
+  assert(!unsafe('হ্যালো বন্ধু'))
+})
+
+test('verification is mandatory, local challenges are single-use and admin routes fail closed',async t=>{
+  const {issue,api,challenge}=await server(t,{LOCAL:'1'})
+  assert.equal((await api('/api/session',{consent:true})).status,400)
+  assert.equal((await api('/api/resume',{})).status,401)
+  assert.equal((await issue(undefined,'0.'+crypto.randomUUID())).status,403)
+  const token=await challenge()
+  assert.equal((await api('/api/session',{token,consent:false})).status,400)
+  assert.equal((await issue(undefined,token)).status,204)
+  assert.equal((await issue(undefined,token)).status,403)
+  for(const action of ['reports','ban','unban','review'])
+    assert.equal((await api('/api/admin/'+action,action==='reports'?undefined:{})).status,403)
+})
+async function match(a,b) {
+  a.send(join); b.send(join)
+  const {room}=await a.take('match')
+  assert.equal((await b.take('match')).room,room)
+  return room
+}
+test('moderation normalizes whole words and phone formats without matching ordinary text',async()=>{
+  const {unsafe}=await import('../worker/security.ts')
+  for(const text of ['F.u.C.k','বোকা\u200bচোদা','খানকির পোলা','b0ka-choda','chudir vai','kill yourself','I’ll kill you','তোকেই না তোকে মেরে ফেলবো','sh*t',
+    '+1 (415) 555-0123','+৪৪ ৭৭০০-৯০০১২৩','০ ১ ৭ ১ ২ ৩ ৪ ৫ ৬ ৭ ৮','০১৭১২•৩৪৫•৬৭৮','O17I2-345678','zero one seven one two three four five six seven eight','০১৭১২ তিন চার পাঁচ ছয় সাত আট'])assert(unsafe(text),text)
+  for(const text of ['classic assignment','cocktail','Scunthorpe','শুভ সকাল','বালিশ','ভালো আছি','salad','2026-12-18','2024 2025 2026','১,০০০ টাকা','123456','10,000,000,000','2 + 2 = 4','আমার বয়স ২৫'])assert(!unsafe(text),text)
+})
+test('moderation regional bypasses, scripts, repeated letters and whole-word boundaries',async()=>{
+  const {unsafe}=await import('../worker/security.ts')
+  for(const text of ['kutta','gand','kuttar bacca','sawa','sawya','mang','KuUuTTTaaa!','g@@nd','কুত্তার বাচ্চা','কুত্তাাা',
+    'কুত্তার পোলা','k.u.t.t.a.r b.a.c.c.a','s\u200bawya','m4ng','তুই শুয়োরের বাচ্চা','bhen chOd','भोसड़ी के','गांडू','chuuutiyaa',
+    'f.u.c.k','shiiithead','a$hole','you JAAAACKASS','b1tch','b!tch','g a n d','k.u.t.t.a','a.s.s'])assert(unsafe(text),text)
+  for(const text of ['455','probe-1-455','৪৫৫ টাকা','4 5 5','as soon as possible','I saw a mango','mango mangrove manga','Gandhi','Uganda','propaganda','sawal','class assignment',
+    'Kuttanad','ami bhalo achi','আজ মঙ্গলবার','মাঙ্গলিক','কেমন আছো বন্ধু','आप कैसे हैं','can you pass the salt?','pizza and coffee'])assert(!unsafe(text),text)
+})
+test('blocked words capacity, TXT, paging and cold D1 recovery at 10,000 entries',async t=>{
+  const {api}=await server(t,{LOCAL:'1'})
+  const path='/api/admin/words'
+  const edit=(action,text,version)=>api(path,{action,text,version},true)
+  const term=i=>'ক'.repeat(76)+String(i).padStart(4,'0')
+  assert.equal((await edit('add','a\n'.repeat(501),0)).status,400)
+  for(let i=0;i<20;i++){
+    const lines=Array.from({length:500},(_,j)=>(!i&&!j?'#disabled\t':'')+term(i*500+j))
+    const r=await edit('add',lines.join('\n'),i)
+    assert.equal(r.status,200)
+    assert.equal((await r.json()).changed,500)
+  }
+  assert.equal((await edit('add','overflow',20)).status,400)
+  const page=async(page,text='')=>(await api(path,{page,text,action:'page'},true)).json()
+  const last=await page(200)
+  assert.equal(last.total,10000)
+  assert.equal(last.entries.length,50)
+  assert.equal(last.entries[49].term,term(9999))
+  assert.equal((await page(1,'9999')).entries.length,1)
+  const txt=await (await api(path+'?export=1',undefined,true)).text()
+  assert.equal(txt.split('\n').length,10000)
+  assert(txt.startsWith('#disabled\t'+term(0)+'\n'))
+  const cold=await (await api('/test/words',undefined,true)).json()
+  assert.deepEqual(cold.list,await page(1))
+  assert.equal(cold.list.entries[0].enabled,false)
+  assert.equal((await edit('delete',term(0),20)).status,200)
+  assert.equal((await edit('disable',term(9999),21)).status,200)
+  assert.deepEqual((await (await api('/test/words',undefined,true)).json()).list,await page(1))
+})
+test('blocked words persist, invalidate live rooms, audit only edits and share the tester',async t=>{
+  const {session,open,api}=await server(t,{LOCAL:'1'})
+  const path='/api/admin/words'
+  assert.equal((await api(path)).status,403)
+  const a=open(await session()),b=open(await session())
+  await Promise.all([a.take('ready'),b.take('ready')])
+  const room=await match(a,b)
+  const edit=(action,text,version)=>api(path,{action,text,version},true)
+  const probe=async(text,version)=>(await (await edit('test',text,version)).json()).blocked
+  const term='blue bird'
+  assert.equal((await edit('add','!!!',0)).status,400)
+  assert.equal((await edit('add','a'.repeat(81),0)).status,400)
+  assert.equal((await edit('add','BLUE   bird\nＢlue-bird,নীল পাখি',0)).status,200)
+  assert.equal((await edit('delete',term,0)).status,409)
+  assert.equal((await (await edit('add',term,1)).json()).changed,0)
+  assert.equal(await probe('hello BLUE.bird!',1),true)
+  assert.equal(await probe('blue birds',1),false)
+  assert.equal(await probe('নীল পাখি',1),true)
+  assert.equal(await probe('০১৭১২৩৪৫৬৭৮',1),true)
+  assert.equal(await probe('kutta',1),true)
+  a.send({type:'send',room,seq:1,text:'private blue bird'})
+  assert.equal((await a.take('error')).code,'unsafe')
+  assert.equal((await edit('disable',term,1)).status,200)
+  a.send({type:'send',room,seq:2,text:term})
+  assert.equal((await b.take('message')).text,term)
+  assert.equal((await edit('enable',term,2)).status,200)
+  assert.equal(await probe(term,3),true)
+  assert.equal((await edit('delete',term,3)).status,200)
+  assert.equal(await probe(term,4),false)
+  const stored=await (await api('/test/words',undefined,true)).json()
+  assert.deepEqual(stored.list,await (await api(path,undefined,true)).json())
+  assert.equal(stored.cached,true)
+  assert.equal(stored.list.entries.length,1)
+  assert.equal(stored.actions.length,4)
+  assert(stored.actions.every(row=>row.actor==='test-moderator'))
+  assert(!/private|hello|kutta/.test(JSON.stringify(stored)))
+})
+test('reply and reaction membership, IDs, toggle, replacement and throttling',async t=>{
+  const {session,open}=await server(t,{LOCAL:'1'})
+  const a=open(await session()),b=open(await session())
+  await Promise.all([a.take('ready'),b.take('ready')])
+  const room=await match(a,b)
+  const react={type:'react',room,id:1,emoji:'😂'}
+  a.send(react)
+  assert.equal((await a.take('error')).code,'invalid')
+  a.send({...react,room:crypto.randomUUID()})
+  assert.equal((await a.take('error')).code,'room')
+  a.send({type:'send',room,seq:1,text:'test',reply:1})
+  assert.equal((await a.take('error')).code,'invalid')
+  a.send({type:'send',room,seq:2,text:'test'})
+  await b.take('message')
+  b.send({type:'send',room,seq:1,text:'quoted',reply:1})
+  await a.take('message')
+  assert.equal((await a.take('message')).reply,1)
+  a.send({...react,emoji:'invalid'})
+  assert.equal((await a.take('error')).code,'invalid')
+  for(const emoji of ['😂','❤️',null,'😮','😢','😡','👍',null,'❤️',null]){
+    a.send({...react,emoji})
+    assert.equal((await b.take('reaction')).emoji,emoji)
+    assert.equal((await a.take('reaction')).mine,true)
+  }
+  a.send(react)
+  assert.equal((await a.take('error')).code,'limit')
+  b.send(react)
+  assert.equal((await a.take('reaction')).mine,false)
+})
+test('moderation counts duplicate sequences once, suspends and rejects renewal',async t=>{
+  const {session,open,issue,api}=await server(t,{LOCAL:'1',SESSION_SECRET:'x'.repeat(48)})
+  const issued=await issue()
+  const cookies=issued.headers.getSetCookie().map(s=>s.split(';')[0])
+  const cookie=cookies[0]
+  const a=open(cookie),b=open(await session())
+  await Promise.all([a.take('ready'),b.take('ready')])
+  const room=await match(a,b)
+  for(const [i,text] of ['মাদারচোদ','bokachoda','+1 415 555 0123'].entries()){
+    const event={type:'send',room,text,seq:i+1}
+    a.send(event)
+    if(i===0)a.send(event)
+    assert.equal((await a.take('error')).code,'unsafe')
+    assert.equal((await a.take('strike')).level,i+1)
+  }
+  await b.take('disconnected')
+  assert(!b.events.some(e=>e.type==='message'))
+  assert.equal((await open(cookie).take('http')).status,403)
+  assert.equal((await api('/api/admin/bans',undefined,true)).status,200)
+  assert(cookies[1].startsWith('__Host-safety='))
+  assert.equal((await issue(undefined,undefined,cookies[1])).status,423)
+})
+test('strike progression, 30-day reset and permanent review via existing reports',async t=>{
+  const {api}=await server(t,{LOCAL:'1'})
+  const result=await (await api('/test/strikes',{},true)).json()
+  assert.deepEqual(result,{levels:[1,2,3,4,5,6],durations:[1,24,168],reset:1})
+  const [review]=await (await api('/api/admin/reports',undefined,true)).json()
+  assert.equal(review.category,'escalation')
+  assert.equal((await api('/api/admin/ban',{id:review.id,seconds:null},true)).status,204)
+  const [ban]=await (await api('/api/admin/bans',undefined,true)).json()
+  assert.equal(ban.expires,null)
+  assert.equal((await api('/api/admin/unban',{id:ban.subject},true)).status,204)
+})
+test('reports, capped evidence, duplicate prevention, active ban, expiry, unban and deletion',async t=>{
+  const {session,open,api}=await server(t,{LOCAL:'1',REPORTS_PER_HOUR:'1'})
+  const list=async()=> (await api('/api/admin/reports',undefined,true)).json()
+  const action=async(name,data)=>assert.equal((await api('/api/admin/'+name,data,true)).status,204)
+  const a=open(await session()),cookie=await session(),b=open(cookie)
+  await Promise.all([a.take('ready'),b.take('ready')])
+  const room=await match(a,b)
+  b.send({type:'send',text:'https://example.org',seq:1,room})
+  assert.equal((await b.take('error')).code,'unsafe')
+  for(let i=1;i<=8;i++){
+    b.send({type:'send',room,text:'sample '+i,seq:i+1})
+    await a.take('message')
+  }
+  assert.equal((await list()).length,0)
+  const report={type:'report',room,category:'abuse',details:"<b>example</b>'"}
+  a.send(report);a.send(report)
+  await a.take('reported')
+  await a.take('error')
+  await b.take('disconnected')
+  const rows=await list()
+  assert.equal(rows.length,1)
+  const row=rows[0]
+  assert.equal(row.details,report.details)
+  assert(!('evidence' in row))
+  assert.deepEqual(await (await api('/test/evidence',{},true)).json(),{count:6,trimmed:true})
+  assert.equal(row.expires-row.created,30*86400000)
+  const id=row.id
+  await action('review',{id})
+  assert.equal((await list())[0].reviewed,1)
+  const next=await match(a,b)
+  a.send({...report,room:next})
+  assert.equal((await a.take('error')).code,'moderation')
+  await action('ban',{id,seconds:1})
+  await b.take('expired')
+  await a.take('disconnected')
+  assert.equal((await open(cookie).take('http')).status,403)
+  await sleep(1100)
+  const returned=open(cookie)
+  await returned.take('ready')
+  await action('ban',{id,seconds:null})
+  await returned.take('expired')
+  assert.equal((await open(cookie).take('http')).status,403)
+  await action('unban',{id:row.subject})
+  await open(cookie).take('ready')
+  const cleanup=await (await api('/test/cleanup',{},true)).json()
+  assert.equal(cleanup.n,0)
+  assert(cleanup.retained>0)
+  assert.equal(cleanup.remaining,0)
+})
+test('block prevents a rematch and join and connection limits are enforced',async t=>{
+  const {session,open}=await server(t,{LOCAL:'1',JOINS_PER_MINUTE:'2',CONNECTS_PER_MINUTE:'1'})
+  const left=await session(),a=open(left),b=open(await session())
+  await Promise.all([a.take('ready'),b.take('ready')])
+  const room=await match(a,b)
+  a.send({type:'block',room})
+  await a.take('blocked')
+  await b.take('disconnected')
+  a.send(join);b.send(join)
+  await a.take('searching');await b.take('searching')
+  a.send({type:'cancel'})
+  await a.take('cancelled')
+  a.send(join)
+  assert.equal((await a.take('error')).code,'busy')
+  assert.equal((await open(left).take('http')).status,429)
+})
+
+test('maintenance pauses waiting and resumes admissions with live metrics',async t=>{
+  const {session,open,api}=await server(t,{LOCAL:'1'})
+  const a=open(await session())
+  await a.take('ready')
+  a.send(join)
+  await a.take('searching')
+  const change=enabled=>api('/api/admin/maintenance',{enabled},true)
+  assert.equal((await change(true)).status,204)
+  assert.equal((await a.take('error')).code,'busy')
+  const stats=await (await api('/api/admin/stats',undefined,true)).json()
+  assert.equal(stats.metrics.Waiting,0)
+  assert.equal(stats.metrics.Sessions,1)
+  assert.equal((await change(false)).status,204)
+  a.send(join)
+  await a.take('searching')
+})
+
+test('daily guard rejects new admissions without affecting staff access',async t=>{
+  const {issue,api}=await server(t,{LOCAL:'1',DAILY_DO_UNITS:'32'})
+  assert.equal((await issue()).status,429)
+  const stats=await (await api('/api/admin/stats',undefined,true)).json()
+  assert.equal(stats.capacity.warning,'paused')
+  assert.equal(stats.capacity.available,0)
+  assert.equal(stats.metrics.Sessions,0)
+})
+
+test('separate session cap and dynamic headroom do not evict existing rooms',async t=>{
+  const {session,issue,open,api}=await server(t,{LOCAL:'1',MAX_CONNECTIONS:'4',MAX_SESSIONS:'2',DAILY_DO_UNITS:'140'})
+  const a=open(await session()),b=open(await session())
+  await Promise.all([a.take('ready'),b.take('ready')])
+  const room=await match(a,b)
+  const stats=await (await api('/api/admin/stats',undefined,true)).json()
+  assert.equal(stats.capacity.ceiling,3)
+  assert.equal(stats.capacity.remaining,0)
+  assert.equal((await issue()).status,429)
+  a.send({type:'send',room,text:'still here',seq:1})
+  assert.equal((await b.take('message')).text,'still here')
+})
+
+test('UTC quota stages, durable reservations and recovery on next day', async()=>{
+  const {Budget}=await import('../worker/quota.ts')
+  const kv=new Map()
+  kv.put=(k,v)=>kv.set(k,structuredClone(v))
+  const env={MAX_CONNECTIONS:'500',MAX_SESSIONS:'5000'}
+  const budget=new Budget(kv,env)
+  const asOf=new Date().toISOString()
+  for(const [requests,tier] of [[69999,'normal'],[70000,'warning'],[84999,'warning'],[85000,'restricted'],[94999,'restricted'],[95000,'emergency']]){
+    budget.observe({asOf,requests,reads:0,writes:0})
+    const cap=budget.capacity(10,50)
+    assert.equal(cap.tier,tier)
+    assert.equal(cap.available,requests>=85000?0:490)
+  }
+  budget.observe({asOf,requests:0,reads:0,writes:0,doWrites:85000})
+  assert.equal(new Budget(kv,env).pressure().tier,'restricted')
+  kv.get('daily-budget').day--
+  assert.equal(new Budget(kv,env).pressure().tier,'normal')
+})
+
+test('85% preserves conversations, 95% protects moderation and admin routes',async t=>{
+  const {session,issue,open,api}=await server(t,{LOCAL:'1'})
+  const a=open(await session()),b=open(await session())
+  await Promise.all([a.take('ready'),b.take('ready')])
+  const room=await match(a,b)
+  const pressure=async requests=>{
+    assert.equal((await api('/test/quota',{requests},true)).status,204)
+    return (await (await api('/api/admin/stats',undefined,true)).json()).capacity.tier
+  }
+  assert.equal(await pressure(70000),'warning')
+  assert.equal((await issue()).status,204)
+  assert.equal(await pressure(85000),'restricted')
+  assert.equal((await issue()).status,429)
+  a.send({type:'send',room,text:'allowed',seq:1})
+  assert.equal((await b.take('message')).text,'allowed')
+  assert.equal(await pressure(95000),'emergency')
+  a.send({type:'block',room})
+  await a.take('blocked')
+  b.send(join)
+  assert.equal((await b.take('error')).code,'busy')
+  assert.equal((await api('/api/admin/reports',undefined,true)).status,200)
+})

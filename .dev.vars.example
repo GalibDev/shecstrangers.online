@@ -1,0 +1,5 @@
+# Optional real local widget testing only. Never commit .dev.vars.
+TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET=
+# Remote staging uses Wrangler Secrets STAGING_PASSWORD, SESSION_SECRET and TURNSTILE_SECRET.
+# Configure staff OAuth, allowlists and per-account MFA through Wrangler Secrets only. See docs/STAGING.md.

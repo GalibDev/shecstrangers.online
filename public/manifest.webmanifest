@@ -1,0 +1,13 @@
+{
+  "name": "SHEC Strangers",
+  "short_name": "SHEC Strangers",
+  "description": "Same Campus. New Connections.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8FF",
+  "theme_color": "#6D28D9",
+  "icons": [
+    {"src": "/brand-assets/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/brand-assets/icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

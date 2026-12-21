@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS strikes(subject TEXT PRIMARY KEY, level INTEGER NOT NULL, updated INTEGER NOT NULL, room TEXT NOT NULL, seq INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS strikes_expiry ON strikes(updated);

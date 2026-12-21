@@ -1,0 +1,146 @@
+{
+  "name": "shec-strangers",
+  "main": "worker/production.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/admin",
+      "/admin/*"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOMS",
+        "class_name": "MatchShard"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "MatchShard"
+      ]
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shec-strangers",
+      "database_id": "unconfigured-shec-strangers",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "17 2 * * *"
+    ]
+  },
+  "rules": [
+    {
+      "type": "Text",
+      "globs": [
+        "**/*.sql"
+      ],
+      "fallthrough": true
+    }
+  ],
+  "vars": {
+    "PUBLIC_MATCHMAKING": "1",
+    "SESSIONS_PER_MINUTE": "20",
+    "REPORT_DAYS": "30",
+    "REPORTS_PER_HOUR": "5",
+    "JOINS_PER_MINUTE": "12",
+    "CONNECTS_PER_MINUTE": "12",
+    "SHARDS": "1",
+    "TURNSTILE_SITE_KEY": "",
+    "MAX_CONNECTIONS": "500",
+    "MAX_SESSIONS": "5000",
+    "SESSION_SECONDS": "3600",
+    "GRACE_SECONDS": "300",
+    "MESSAGES_PER_10S": "10",
+    "EVENTS_PER_10S": "80",
+    "MAX_LENGTH": "1000"
+  },
+  "env": {
+    "staging": {
+      "name": "shec-strangers-staging",
+      "main": "worker/staging.ts",
+      "workers_dev": true,
+      "routes": [
+        {
+          "pattern": "www.shecstrangers.online",
+          "custom_domain": true
+        }
+      ],
+      "preview_urls": false,
+      "assets": {
+        "directory": "./dist",
+        "binding": "ASSETS",
+        "run_worker_first": true
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "ROOMS",
+            "class_name": "MatchShard"
+          }
+        ]
+      },
+      "migrations": [
+        {
+          "tag": "v1",
+          "new_sqlite_classes": [
+            "MatchShard"
+          ]
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "shec-strangers-staging",
+          "database_id": "unconfigured-shec-strangers-staging",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "triggers": {
+        "crons": [
+          "32 2 * * *"
+        ]
+      },
+      "vars": {
+        "PUBLIC_MATCHMAKING": "0",
+        "SESSIONS_PER_MINUTE": "20",
+        "REPORT_DAYS": "30",
+        "REPORTS_PER_HOUR": "5",
+        "JOINS_PER_MINUTE": "12",
+        "CONNECTS_PER_MINUTE": "12",
+        "SHARDS": "1",
+        "MAX_CONNECTIONS": "500",
+        "MAX_SESSIONS": "5000",
+        "DAILY_DO_UNITS": "85000",
+        "DAILY_DO_WRITES": "85000",
+        "SESSION_SECONDS": "3600",
+        "GRACE_SECONDS": "300",
+        "MESSAGES_PER_10S": "10",
+        "EVENTS_PER_10S": "80",
+        "MAX_LENGTH": "1000",
+        "STAGING_HOST": "shec-strangers-staging.unconfigured.workers.dev",
+        "STAGING_SESSION_SECONDS": "3600",
+        "TURNSTILE_SITE_KEY": ""
+      }
+    }
+  },
+  "routes": [
+    {
+      "custom_domain": true,
+      "pattern": "shecstrangers.online"
+    }
+  ]
+}
