@@ -54,9 +54,7 @@ dialog::backdrop { background:#20143740 }
 .before .pill:focus-within { outline:2px solid #6D28D9 }
 .flag { width:19px; height:19px; border-radius:50%; background:radial-gradient(#ed2446 40%,#007953 42%) }
 .before button:not(.start) { display:inline; color:#6D28D9; text-decoration:underline }
-.before .start { background:#DDD6FE }
 .before .start:disabled { background:#EDE9FE; color:#635977; cursor:not-allowed }
-.before .start:enabled:hover { background:#5B21B6 }
 div:has(> .before) + footer { margin-top:0 }
 @media(max-width:360px){.before .pill {font-size:14px}}
 .saved{max-height:80dvh;overflow:auto;overflow-wrap:anywhere;color:#201437}
