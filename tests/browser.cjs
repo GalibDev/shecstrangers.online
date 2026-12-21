@@ -15,7 +15,7 @@ async function test() {
         }
       })
       await page.goto('http://127.0.0.1:8787/'+(width===1920?'en/':''))
-      if(width!==1920)await page.click('header button')
+      if(width!==1920)await page.click('header a[hreflang]')
       await page.click('fieldset button')
       await page.click('.start')
       await page.getByRole('checkbox',{name:/18.*Terms.*Privacy Policy/}).waitFor()

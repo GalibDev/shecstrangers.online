@@ -40,6 +40,10 @@ test('built pages use public canonicals, actual localized content, sitemap and c
     const html=await readFile('dist'+path+'index.html','utf8')
     const url='https://shecstrangers.online'+path
     titles.add(html.match(/<title>(.+?)<\/title>/)[1])
+    const switcher=html.match(/<header[^>]*>.*?(<a [^>]+>)/s)[1].toLowerCase()
+    assert(switcher.includes('href="'+(lang==='en'?'/':'/en/')+slug+'"'))
+    assert(switcher.includes('hreflang="'+(lang==='en'?'bn':'en')+'"'))
+    if(!slug)assert.match(html.match(/<title>(.+?)<\/title>/)[1],/Shyamoli Engineering College|শ্যামলী ইঞ্জিনিয়ারিং কলেজ/)
     assert.equal(html.match(/<h1>/g)?.length,1)
     assert(html.includes('property="og:url" content="'+url+'"'))
     const schema=JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1])

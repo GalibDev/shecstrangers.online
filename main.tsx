@@ -69,10 +69,12 @@ export function Homepage({initialEnglish=false,alternative=false}:{initialEnglis
       <div className="flex items-center gap-2 font-bold tracking-tight">
         <img className="logo" src="/brand-assets/logo-header.webp" width="480" height="132" alt="SHEC Strangers"/>
       </div>
-      <button className="pill" onClick={()=>{
-        history.replaceState(history.state,'',(english?'/':'/en/')+(alternative?guide:'')+location.search+location.hash)
+      <a className="pill flex items-center gap-2" href={(english?'/':'/en/')+(alternative?guide:'')} hrefLang={english?'bn':'en'} onClick={e=>{
+        if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.button!==0)return
+        e.preventDefault()
+        history.replaceState(history.state,'',e.currentTarget.pathname+location.search+location.hash)
         setEnglish(!english)
-      }}><Globe size={19}/>{t('English','বাংলা')}</button>
+      }}><Globe size={19}/>{t('English','বাংলা')}</a>
     </header>
     {pages.includes(page)?<Policies page={page} t={t} back={before?'#before-start':'#'}/>:
     before ? <div hidden={chat}><BeforeStart active={!chat} worldwide={worldwide} setWorldwide={setWorldwide} start={()=>changeChat(true)} t={t} showPolicy={policy=>location.hash=policy}/></div> : <main>

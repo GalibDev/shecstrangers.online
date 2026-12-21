@@ -5,12 +5,13 @@ export function Seo({en,alternative}:{en:boolean;alternative:boolean}){
   const path=alternative?guide:''
   const url=site+(en?'en/':'')+path
   const title=(alternative
-    ? en?'How campus chat works':'কীভাবে চ্যাট করবেন'
-    : en?'Same Campus. New Connections.':'একই ক্যাম্পাস, অচেনা মানুষ।')+' | SHEC Strangers'
+    ? en?'Campus chat guide: matching, safety and reporting':'ক্যাম্পাস চ্যাট গাইড — ম্যাচিং, নিরাপত্তা ও রিপোর্ট'
+    : en?'Anonymous chat for Shyamoli Engineering College students':'শ্যামলী ইঞ্জিনিয়ারিং কলেজের শিক্ষার্থীদের জন্য বেনামি চ্যাট')+' | SHEC Strangers'
   const description=alternative
-    ? en?'Learn about matching, privacy and reporting on SHEC Strangers. Ages 18+.':'ম্যাচিং, গোপনীয়তা ও রিপোর্ট করার নিয়ম জানুন। বয়স ১৮+।'
-    : en?'Anonymous chat for Shyamoli Engineering College students. Independent community, ages 18+. Student status is unverified.'
-      :'পরিচয় গোপন রেখে নিজের ক্যাম্পাসের নতুন মানুষের সঙ্গে কথা বলুন। শ্যামলী ইঞ্জিনিয়ারিং কলেজের শিক্ষার্থীদের জন্য স্বাধীন উদ্যোগ। বয়স ১৮+।'
+    ? en?'See how interests and region affect matches on SHEC Strangers, how to keep personal details private and how to block or report someone. Ages 18+.'
+      :'SHEC Strangers-এ আগ্রহ ও অঞ্চল অনুযায়ী কীভাবে ম্যাচ হয়, ব্যক্তিগত তথ্য কীভাবে গোপন রাখবেন এবং কখন ব্লক বা রিপোর্ট করবেন তা জানুন। বয়স ১৮+।'
+    : en?'Chat anonymously in Bangla or English without signing up. An independent 18+ community for Shyamoli Engineering College students. Student status is unverified.'
+      :'অ্যাকাউন্ট ছাড়াই বাংলা বা ইংরেজিতে পরিচয় গোপন রেখে চ্যাট করুন। শ্যামলী ইঞ্জিনিয়ারিং কলেজের শিক্ষার্থীদের স্বাধীন উদ্যোগ। শিক্ষার্থী পরিচয় যাচাই করা হয় না। বয়স ১৮+।'
   const image=site+'brand-assets/logo-full.png'
   const schema={'@context':'https://schema.org','@graph':[
     {'@type':'WebSite','@id':site+'#website',url:site,name:'SHEC Strangers',inLanguage:['bn','en']},
