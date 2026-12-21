@@ -16,7 +16,7 @@ test('staging is isolated, Worker-first and closed on missing setup',async t=>{
   assert.equal(stage.vars.STAGING_HOST,'staging.shecstrangers.online')
   const release=JSON.parse(await readFile('wrangler.release.jsonc','utf8'))
   assert.deepEqual(release.env.staging,stage)
-  assert.deepEqual(release.routes,[{pattern:'shecstrangers.online',custom_domain:true}])
+  assert.deepEqual(release.routes,['shecstrangers.online/*','www.shecstrangers.online/*'].map(pattern=>({pattern,zone_name:'shecstrangers.online'})))
   assert.equal(stage.vars.PUBLIC_MATCHMAKING,'0')
   assert(!stage.vars.LOCAL && !stage.vars.LOCAL_TEST)
   assert(!stage.vars.TURNSTILE_SECRET && !stage.vars.ADMIN_SUBJECTS)

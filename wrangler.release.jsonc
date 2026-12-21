@@ -8,9 +8,9 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/api/*",
-      "/admin",
-      "/admin/*"
+      "/*",
+      "!/assets/*",
+      "!/brand-assets/*"
     ]
   },
   "durable_objects": {
@@ -140,8 +140,12 @@
   },
   "routes": [
     {
-      "custom_domain": true,
-      "pattern": "shecstrangers.online"
+      "zone_name": "shecstrangers.online",
+      "pattern": "shecstrangers.online/*"
+    },
+    {
+      "zone_name": "shecstrangers.online",
+      "pattern": "www.shecstrangers.online/*"
     }
   ],
   "account_id": "b2f79fb5e8d8c318fff165aff9cae788"

@@ -33,6 +33,12 @@ export default {
   async fetch(req:Request,env:Release){
     const url=new URL(req.url)
     if(env.LOCAL==='1'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname))return app.fetch(req,env)
+    if(url.hostname==='www.shecstrangers.online'&&env.PUBLIC_MATCHMAKING==='1'&&['GET','HEAD'].includes(req.method)){
+      url.protocol='https:'
+      url.host='shecstrangers.online'
+      url.port=''
+      return Response.redirect(url.href,308)
+    }
     if(env.PUBLIC_MATCHMAKING!=='1'||url.origin!=='https://shecstrangers.online'||env.LOCAL||env.LOCAL_TEST||env.LOCAL_COUNTRY)
       return new Response(null,{status:503,headers:{'X-Robots-Tag':'noindex','Cache-Control':'no-store'}})
     if(/^\/(api\/)?admin(\/|$)/i.test(url.pathname)){
