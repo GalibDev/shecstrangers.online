@@ -33,7 +33,7 @@
     {
       "binding": "DB",
       "database_name": "shec-strangers",
-      "database_id": "unconfigured-shec-strangers",
+      "database_id": "7c2ab38e-3fa3-4d47-844c-9197912f9e5b",
       "migrations_dir": "migrations"
     }
   ],
@@ -59,7 +59,7 @@
     "JOINS_PER_MINUTE": "12",
     "CONNECTS_PER_MINUTE": "12",
     "SHARDS": "1",
-    "TURNSTILE_SITE_KEY": "",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAG6ycXDG1R_7IgA3",
     "MAX_CONNECTIONS": "500",
     "MAX_SESSIONS": "5000",
     "SESSION_SECONDS": "3600",
@@ -72,10 +72,10 @@
     "staging": {
       "name": "shec-strangers-staging",
       "main": "worker/staging.ts",
-      "workers_dev": true,
+      "workers_dev": false,
       "routes": [
         {
-          "pattern": "www.shecstrangers.online",
+          "pattern": "staging.shecstrangers.online",
           "custom_domain": true
         }
       ],
@@ -105,7 +105,7 @@
         {
           "binding": "DB",
           "database_name": "shec-strangers-staging",
-          "database_id": "unconfigured-shec-strangers-staging",
+          "database_id": "3b619e2d-93d7-40b8-a193-417287bab3b5",
           "migrations_dir": "migrations"
         }
       ],
@@ -131,10 +131,12 @@
         "MESSAGES_PER_10S": "10",
         "EVENTS_PER_10S": "80",
         "MAX_LENGTH": "1000",
-        "STAGING_HOST": "shec-strangers-staging.unconfigured.workers.dev",
+        "STAGING_HOST": "staging.shecstrangers.online",
         "STAGING_SESSION_SECONDS": "3600",
-        "TURNSTILE_SITE_KEY": ""
-      }
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAG60PLTG0CJ5lssB"
+      },
+      "account_id": "b2f79fb5e8d8c318fff165aff9cae788"
     }
-  }
+  },
+  "account_id": "b2f79fb5e8d8c318fff165aff9cae788"
 }

@@ -121,7 +121,7 @@ export async function ownerRoute(req:Request,env:Env&AdminConfig,gate:string|nul
       const current=await call('read',{id})
       if(current.ok){
         const info=await current.json<{csrf:string;account:string}>()
-        return dashboard(info.csrf,info.account==='owner','SUPPORT_FORWARD' in env)
+        return dashboard(info.csrf,info.account==='owner','SUPPORT_FORWARD' in env,!!env.STAGING_PASSWORD)
       }
     }
     if(!loginGate)return deny()

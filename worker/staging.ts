@@ -59,7 +59,7 @@ async function handle(req:Request,env:StagingEnv) {
   const url=new URL(req.url)
   const {SESSION_SECRET:secret,STAGING_PASSWORD:password}=env
   const ttl=Number(env.STAGING_SESSION_SECONDS)
-  if(!env.STAGING_HOST || !/^shec-strangers-staging\.[a-z0-9-]+\.workers\.dev$/.test(env.STAGING_HOST) ||
+  if(env.STAGING_HOST!=='staging.shecstrangers.online' ||
     !['https://'+env.STAGING_HOST,'https://shecstrangers.online','https://www.shecstrangers.online'].includes(url.origin) || env.PUBLIC_MATCHMAKING!=='0' ||
     env.LOCAL || env.LOCAL_TEST || env.LOCAL_COUNTRY || !secret || secret.length<43 ||
     !password || password.length<24 || !Number.isInteger(ttl) || ttl<60 || ttl>3600)return reject(503)

@@ -1,5 +1,4 @@
 import staging from '../worker/staging'
-import {receiveSupport} from '../worker/support'
 import mailSchema from '../migrations/0003_support.sql'
 import strikes from '../migrations/0002_strikes.sql'
 import production from '../worker/production'
@@ -12,13 +11,13 @@ export {MatchShard} from '../worker/index'
 let ready:Promise<unknown>|undefined
 export default {
   async fetch(req:Request,env:Env&AdminConfig){
-    const mailEnv={...env,SESSION_SECRET:'s'.repeat(48),STAGING_PASSWORD:'p'.repeat(32),STAGING_SESSION_SECONDS:'3600',STAGING_HOST:'shec-strangers-staging.test.workers.dev',PUBLIC_MATCHMAKING:'0',SUPPORT_FORWARD:'test@example.invalid'}
+    const mailEnv={...env,SESSION_SECRET:'s'.repeat(48),STAGING_PASSWORD:'p'.repeat(32),STAGING_SESSION_SECONDS:'3600',STAGING_HOST:'staging.shecstrangers.online',PUBLIC_MATCHMAKING:'0',SUPPORT_FORWARD:'test@example.invalid'}
     await (ready??=env.DB.exec(schema+'\n'+strikes+'\n'+mailSchema))
     const url=new URL(req.url)
     if(url.pathname==='/mail-test'){
       let forwarded=false
       const raw='From: Person <sender@example.invalid>\r\nSubject: Example ticket\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nহ্যালো <script>test</script>'
-      await receiveSupport({to:'support@shecstrangers.online',from:'sender@example.invalid',rawSize:raw.length,headers:new Headers(),
+      await production.email({to:'support@shecstrangers.online',from:'sender@example.invalid',rawSize:raw.length,headers:new Headers(),
         raw:new Response(raw).body!,forward:async(address:string)=>{forwarded=address===mailEnv.SUPPORT_FORWARD}
       } as unknown as ForwardableEmailMessage,mailEnv)
       return new Response(null,{status:forwarded?204:400})

@@ -121,7 +121,7 @@ h1{font-size:23px}
 }
 @media(max-width:375px){.metrics .glyph{display:none}}
 `
-export function dashboard(csrf:string,owner:boolean,support=false){
+export function dashboard(csrf:string,owner:boolean,support=false,staging=false){
   const role=owner?'Owner':'Administrator'
   const links=sections.filter(([id])=>(owner||id!=='access')&&(support||id!=='support')).map(([id,name,d])=>
     (id==='overview'?'<small>WORKSPACE</small>':id==='reports'?'<small>MODERATION</small>':id==='quota'?'<small>SYSTEM</small>':'')+
@@ -131,7 +131,7 @@ export function dashboard(csrf:string,owner:boolean,support=false){
     <nav>${links}</nav><footer><div class="user"><span class="avatar">${role[0]}</span><div><b>${role}</b><small>Admin console</small></div></div>
     <button id="exit">${icon('M10 3H4v18h6 M10 12h12m-5-5 5 5-5 5')}Sign out</button></footer></aside>
     <main><header><button id="menu" aria-label="Open menu" aria-controls="side" aria-expanded="false">${icon('M3 5h18M3 12h18M3 19h18')}</button>
-    <b>SHEC Strangers</b><span>/</span><span>Admin console</span><div class="badge">Staging</div></header>
+    <b>SHEC Strangers</b><span>/</span><span>Admin console</span><div class="badge">${staging?'Staging':'Production'}</div></header>
     <div class="wrap"><div class="row"><h1 id="title">Overview</h1>
     <button id="refresh">${icon('M20 4v6h-6 M4 20v-6h6 M20 10a8 8 0 0 0-15-2 M4 14a8 8 0 0 0 15 2')}Refresh</button></div>
     <p id="stamp"></p><div role="status" id="notice"></div><div id="view" aria-live="polite"></div></div></main>

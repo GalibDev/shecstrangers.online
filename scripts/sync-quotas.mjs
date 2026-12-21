@@ -9,7 +9,8 @@ async function sync(remaining){
   const cfg=production?root:root.env.staging
   const db=cfg.d1_databases.find(x=>x.binding==='DB')
   if(db.database_name!==(production?'shec-strangers':'shec-strangers-staging')||cfg.name!==db.database_name)throw Error()
-  const {token}=JSON.parse(execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js','auth','token','--json'],{stdio:['ignore','pipe','pipe']}))
+  if(!cfg.account_id || cfg.account_id!==root.account_id)throw Error()
+  const {token}=JSON.parse(execFileSync(process.execPath,['scripts/shec-wrangler.cjs','auth','token','--json'],{stdio:['ignore','pipe','pipe']}))
   async function api(path,body){
     const res=await fetch('https://api.cloudflare.com/client/v4/'+path,{
       signal:AbortSignal.timeout(20000),redirect:'error',method:body?'POST':'GET',body:JSON.stringify(body),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}})
@@ -17,9 +18,7 @@ async function sync(remaining){
     if(!res.ok||json.errors?.length||json.success===false)throw Error()
     return json.result??json.data
   }
-  const accounts=await api('accounts')
-  if(accounts.length!==1)throw Error()
-  const id=accounts[0].id
+  const id=cfg.account_id
   const asOf=new Date().toISOString().slice(0,19)+'Z'
   const path='accounts/'+id+'/d1/database/'+db.database_id
   if((await api(path)).name!==db.database_name)throw Error()

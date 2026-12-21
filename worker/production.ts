@@ -1,9 +1,10 @@
 import app,{type Env} from './index'
+import {receiveSupport,purgeSupport} from './support'
 import {ownerRoute,type AdminConfig} from './admin'
 import {readSession,signSession} from './session'
 export {MatchShard} from './index'
 
-type Release=Env & AdminConfig & {SESSION_SECRET?:string}
+type Release=Env & AdminConfig & {SESSION_SECRET?:string;SUPPORT_FORWARD?:string}
 export async function staff(req:Request,env:Release,provider?:Parameters<typeof ownerRoute>[3]){
   const url=new URL(req.url)
   const secret=env.SESSION_SECRET
@@ -39,5 +40,9 @@ export default {
     }
     return app.fetch(req,env)
   },
-  scheduled:app.scheduled
+  email:receiveSupport,
+  async scheduled(event:ScheduledController,env:Release){
+    await app.scheduled(event,env)
+    await purgeSupport(env.DB)
+  }
 } satisfies ExportedHandler<Release>
