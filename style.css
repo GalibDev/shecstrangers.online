@@ -91,3 +91,9 @@ body:has(.share-panel[open]) { overflow:hidden }
   .share-panel>div { padding:16px 18px calc(18px + env(safe-area-inset-bottom)) }
   .share-panel h2 { font-size:19px }
 }
+
+.daily-art {font-size:64px;margin:12px auto}
+@media(prefers-reduced-motion:no-preference){
+  .daily-art {animation:daily-pop .55s ease-out}
+  @keyframes daily-pop {from{scale:.4;rotate:-12deg} 65%{scale:1.15}}
+}

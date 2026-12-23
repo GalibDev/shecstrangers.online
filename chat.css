@@ -62,7 +62,13 @@ body:has(.session) { overflow:hidden }
 .peer .strike-badge[data-level="1"]{color:#854d0e;background:#fef3c7}
 .peer .strike-badge[data-level="2"]{color:#9a3412;background:#ffedd5}
 .peer .strike-badge:hover,.peer .strike-badge[aria-expanded=true]{box-shadow:inset 0 0 0 1px currentColor}
-.peer .strike-badge+details{margin-left:0}
+.peer .game-invite,.peer .friend-preview{margin-left:auto;flex:none;width:44px;height:44px;border-radius:50%;background:#ede9fe}
+.peer .game-invite{touch-action:manipulation;user-select:none}
+.peer .game-invite svg{pointer-events:none}
+.peer .game-invite:hover,.peer .game-invite:active{background:#ffcfaf}
+.peer :is(.strike-badge,.game-invite,.like-chat,.friend-preview)+:is(details,.game-invite,.like-chat,.friend-preview){margin-left:0}
+@media(max-width:420px){.peer:has(.friend-preview){gap:6px;padding-inline:8px}}
+@media(max-width:360px){.peer:has(.friend-preview) .strike-badge{padding:4px;gap:1px}}
 @media(max-width:400px){.peer:has(.strike-badge){gap:8px;padding-inline:10px}}
 .strike-anchor{position:relative;z-index:1;height:0;flex:none}
 .strike-panel{position:absolute;inset:auto 0 0;margin:auto;width:min(100%,480px);padding:9px 12px;border:1px solid #f4b7b7;border-radius:14px;background:#fff1f1;box-shadow:0 6px 22px #2014371c;font-size:14px;line-height:1.35;max-height:min(42dvh,calc(var(--vh,100dvh) * .46));overflow:auto}
@@ -77,3 +83,29 @@ body:has(.session) { overflow:hidden }
 .strike-meter .filled{background:#cf2026}
 .strike-panel small{display:block;font-size:12px;color:#635977}
 @media(max-width:480px),(max-height:510px){.strike-panel{font-size:13px;padding:6px 9px}.strike-panel strong{font-size:14px}}
+
+.question-game {
+  flex:none; max-height: min(30dvh,220px); overflow:auto; text-align:center;
+  padding:4px 12px 8px; margin:4px 0; font-size:14px;
+  background:#fff7f2; border:1px solid #ede9fe; border-radius:18px;
+}
+.question-game button { min-height:44px }
+.question-game .pill { padding:4px 8px; line-height:1.25 }
+.question-game button[aria-pressed=true] { background:#ede9fe; opacity:1 }
+.game-score { width:fit-content; margin:12px auto; padding:8px 14px; border:1px solid #ede9fe; background:#fff7f2; border-radius:16px; text-align:center; font-size:14px }
+.game-score button { margin:6px auto 0; min-height:40px; padding:0 14px; border-radius:24px; background:#ede9fe; font-weight:600 }
+.game-score strong { display:flex; align-items:center; justify-content:center; gap:6px; margin-bottom:3px }
+
+.bubble .gift-message { font-size:32px; text-align:center }
+
+.peer .like-chat{margin-left:auto;flex:none;position:relative;width:44px;height:44px;border-radius:50%;color:#be3456;background:#ffebe6;opacity:1}
+.like-chat svg+svg{position:absolute;right:6px;bottom:7px;stroke:white}
+.chat-party{position:fixed;z-index:8;pointer-events:none;top:38%;left:50%;translate:-50% 0;text-align:center;width:max-content;max-width:90vw;padding:12px 22px;border-radius:22px;background:#ede9fe;color:#8b2b43;box-shadow:0 6px 28px #95442329;font-weight:600}
+.chat-party b{display:block;font-size:42px}
+@media(prefers-reduced-motion:no-preference){
+ .chat-party{animation:party-rise 2.6s both}
+ .chat-party b{animation:party-beat .65s ease-in-out 4}
+}
+@keyframes party-rise{0%,100%{opacity:0;transform:translateY(14px)}15%,85%{opacity:1;transform:none}100%{transform:translateY(-24px)}}
+@keyframes party-beat{50%{transform:scale(1.22) rotate(-6deg)}}
+@media(max-width:440px){.peer:has(.like-chat){gap:3px;padding-inline:8px;flex-wrap:wrap}.peer:has(.like-chat)>div:first-of-type{min-width:0;flex:1 1 65px;overflow-wrap:anywhere}}

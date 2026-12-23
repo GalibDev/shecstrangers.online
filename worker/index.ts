@@ -1,3 +1,4 @@
+import {play,type Player} from './game'
 import {readSession,signSession} from './session'
 import {BlockedWords} from './words'
 import {Budget,sessionLimit,type Snapshot} from './quota'
@@ -103,10 +104,12 @@ export default {
   async scheduled(_event,env) { await purge(env.DB) }
 } satisfies ExportedHandler<Env>
 
-type State = Candidate & {
+type State = Candidate & Player & {
   offer?:{room:string;expires:number;accepted:boolean}
   exp:number; waiting:boolean; peer:string; room:string; until:number
   seq:number; incoming:number; seen:number; delivered:number
+  liked?:boolean
+  supportsGame?:boolean
   reactions?:number; mutedUntil?:number
   window:number; events:number; sends:number; typing:number; read:number
 }
@@ -115,6 +118,9 @@ function emit(ws:WebSocket,event:ServerEvent) {
   if(ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify(event))
 }
 function clearRoom(s:State) {
+  delete s.liked
+  delete s.game
+  delete s.inviteAfter
   delete s.offer
   s.peer=s.room=''
   s.seq=s.incoming=s.seen=s.delivered=s.until=s.read=s.typing=0
@@ -125,6 +131,8 @@ function save({ws,s}:Entry) { ws.serializeAttachment(s) }
 export class MatchShard extends DurableObject<Env> {
   private shard=Number(this.ctx.id.name?.split('-')[1]||0)
   private words=new BlockedWords()
+  private peakDay=''
+  private peak=0
   private moderation=new Moderation(this.env,this.shard)
   private sql=this.ctx.storage.sql
   private waiting=new Map<string,Entry>()
@@ -140,6 +148,7 @@ export class MatchShard extends DurableObject<Env> {
     this.sql.exec('CREATE TABLE IF NOT EXISTS challenges(id TEXT PRIMARY KEY,exp INTEGER)')
     this.sql.exec('CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY,expires INTEGER,n INTEGER)')
     this.sql.exec('CREATE TABLE IF NOT EXISTS totals(day TEXT PRIMARY KEY,sessions INTEGER,matches INTEGER)')
+    this.sql.exec('CREATE TABLE IF NOT EXISTS daily_peak(day TEXT PRIMARY KEY,n INTEGER NOT NULL)')
     this.sql.exec('CREATE INDEX IF NOT EXISTS session_exp ON sessions(exp)')
     this.sql.exec('CREATE INDEX IF NOT EXISTS session_grace ON sessions(until) WHERE until>0')
     this.sql.exec('CREATE INDEX IF NOT EXISTS throttle_exp ON limits(expires)')
@@ -154,6 +163,7 @@ export class MatchShard extends DurableObject<Env> {
         if(row.key==='quota')this.budget.observe(JSON.parse(row.value))
       }
       this.wake=(await ctx.storage.getAlarm())??Infinity
+      this.observePeak()
       this.countDue=Number(this.ctx.storage.kv.get<number>('countDue')??Infinity)
     })
   }
@@ -174,6 +184,19 @@ export class MatchShard extends DurableObject<Env> {
       this.wake=at
       this.ctx.waitUntil(this.ctx.storage.setAlarm(at))
     }
+  }
+  private observePeak(){
+    const now=Date.now(),day=new Date(now).toISOString().slice(0,10)
+    if(day!==this.peakDay){
+      this.peakDay=day
+      this.peak=Number(this.sql.exec('SELECT n FROM daily_peak WHERE day=?',day).toArray()[0]?.n??0)
+    }
+    if(this.live.size)this.schedule((Math.floor(now/86400000)+1)*86400000)
+    if(this.live.size<=this.peak)return
+    if(!this.peak)this.sql.exec('DELETE FROM daily_peak WHERE day<?',new Date(now-29*86400000).toISOString().slice(0,10))
+    this.sql.exec('INSERT INTO daily_peak VALUES(?,?) ON CONFLICT(day) DO UPDATE SET n=max(n,excluded.n)',day,this.live.size)
+    this.peak=this.live.size
+    this.budget.charge('writes')
   }
   private changed() {
     if(!this.waiting.size||this.countDue!==Infinity) return
@@ -227,17 +250,24 @@ export class MatchShard extends DurableObject<Env> {
           return await this.words.admin(req,this.env.DB,Number(this.env.MAX_LENGTH))
         }
         if(path==='/api/admin/stats' && req.method==='GET') {
-          const day=new Date().toISOString().slice(0,10)
-          const pending=this.sql.exec('SELECT sessions,matches FROM totals WHERE day=?',day).toArray()[0]
+          const now=Date.now()
+          const days=Array.from({length:30},(_,i)=>new Date(now-(29-i)*86400000).toISOString().slice(0,10))
+          const pending=this.sql.exec('SELECT * FROM totals WHERE day>=?',days[0]).toArray()
+          const peaks=this.sql.exec('SELECT * FROM daily_peak WHERE day>=?',days[0]).toArray()
           const [today,reports,bans,usage]=await this.env.DB.batch<Record<string,unknown>>([
-            this.env.DB.prepare('SELECT sessions,matches FROM daily_stats WHERE day=? AND shard=?').bind(day,this.shard),
+            this.env.DB.prepare('SELECT day,sessions,matches FROM daily_stats WHERE day>=? AND shard=?').bind(days[0],this.shard),
             this.env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE reviewed=0 AND expires>? AND shard=?').bind(Date.now(),this.shard),
             this.env.DB.prepare('SELECT COUNT(*) AS n FROM bans WHERE (expires IS NULL OR expires>?) AND shard=?').bind(Date.now(),this.shard),
             this.env.DB.prepare("SELECT value FROM settings WHERE key='quota'")
           ])
+          const history=days.map(day=>{
+            const saved=today.results.find(row=>row.day===day)
+            const local=pending.find(row=>row.day===day)
+            const total=(key:string)=>saved||local?Number(saved?.[key]??0)+Number(local?.[key]??0):null
+            return {day,sessions:total('sessions'),matches:total('matches'),peak:peaks.find(row=>row.day===day)?.n??null}
+          })
           const metrics={Connected:this.live.size,Waiting:this.waiting.size,
-            Sessions:Number(today.results[0]?.sessions||0)+Number(pending?.sessions||0),
-            Matches:Number(today.results[0]?.matches||0)+Number(pending?.matches||0),
+            Sessions:history[29].sessions??0,Matches:history[29].matches??0,
             'Open reports':reports.results[0].n,'Active bans':bans.results[0].n}
           const cap=Number(this.env.MAX_CONNECTIONS)
           const limits:Record<string,number[]>={'Active connections':[this.live.size,cap],'Unexpired sessions':[this.sessionCount,sessionLimit(this.env)]}
@@ -255,7 +285,7 @@ export class MatchShard extends DurableObject<Env> {
             limits['D1 rows written / UTC day']=[snapshot.writes,100000]
           }
           const capacity=this.budget.capacity(this.occupied(),this.sessionCount)
-          return Response.json({metrics,limits,capacity,doRequests:snapshot?.doRequests,frames:snapshot?.frames,maintenance:this.maintenance,asOf:snapshot?.asOf})
+          return Response.json({metrics,history,limits,capacity,doRequests:snapshot?.doRequests,frames:snapshot?.frames,maintenance:this.maintenance,asOf:snapshot?.asOf})
         }
         if(path==='/api/admin/maintenance' && req.method==='POST'){
           const data=await body(req)
@@ -354,6 +384,7 @@ export class MatchShard extends DurableObject<Env> {
     this.ctx.acceptWebSocket(ws)
     const entry={ws,s}
     this.live.set(s.sid,entry)
+    this.observePeak()
     const other=this.live.get(s.peer)
     if(s.room && row.until>now && other?.s.room===s.room && other.s.peer===s.sid && other.s.until>now) {
       s.until=other.s.until=0
@@ -388,6 +419,7 @@ export class MatchShard extends DurableObject<Env> {
   }
   private matched({ws,s}:Entry) {
     emit(ws,{type:'match',room:s.room,seq:s.seq})
+    if(s.game)emit(ws,{type:'game',room:s.room,game:s.game.view})
   }
   private enqueue(entry:Entry) {
     const {ws,s}=entry
@@ -507,6 +539,7 @@ export class MatchShard extends DurableObject<Env> {
     }
     if(e.type==='join' && !s.room && !s.waiting) {
       this.withdraw(s)
+      s.supportsGame=e.game===true
       s.interests=e.interests
       s.worldwide=e.worldwide
       return this.enqueue(entry)
@@ -520,6 +553,10 @@ export class MatchShard extends DurableObject<Env> {
     }
     if(!('room' in e) || !s.room || e.room!==s.room) return emit(ws,{type:'error',code:'room'})
     const room=s.room
+    if(e.type==='gameReady'){
+      if(!s.supportsGame){s.supportsGame=true;save(entry)}
+      return
+    }
     if(e.type==='probe')return emit(ws,{type:'alive',room})
     if(e.type==='next'||e.type==='disconnect'||e.type==='finish') {
       const peer=e.type==='disconnect'?undefined:this.live.get(s.peer)
@@ -558,6 +595,34 @@ export class MatchShard extends DurableObject<Env> {
     }
     if(!peer || peer.s.room!==room || peer.s.peer!==s.sid || peer.s.exp<=now)
       return emit(ws,{type:'error',code:'room'})
+    if(e.type==='like'||e.type==='likeSync'){
+      if(e.type==='like'&&!s.liked){
+        if((s.mutedUntil??0)>now)return
+        s.liked=true
+        save(entry)
+        if(peer.s.liked)emit(peer.ws,{type:'mutual',room})
+      }
+      if(s.liked)emit(ws,{type:peer.s.liked?'mutual':'liked',room})
+      return
+    }
+    if(e.type==='game'){
+      // Clients predating Question Game close their socket on unknown frames.
+      // An invite itself also proves support on pre-upgrade connections.
+      const declared=s.supportsGame
+      if(!declared){s.supportsGame=true;save(entry)}
+      if(e.action==='invite'&&!peer.s.supportsGame&&!peer.s.game){
+        return emit(ws,declared?{type:'gameUnavailable',room}:{type:'error',code:'limit'})
+      }
+      if(!play(s,peer.s,e.action,e.id,now)){
+        if(e.action==='invite'&&!s.game)return emit(ws,{type:'gameWait',room})
+        return
+      }
+      for(const player of [entry,peer]){
+        save(player)
+        emit(player.ws,{type:'game',room,game:player.s.game?.view??null})
+      }
+      return
+    }
     // IDs are contiguous within this room and reset every time the pair changes.
     const latest=Math.max(s.incoming,peer.s.incoming)
     if(e.type==='react'){
@@ -662,6 +727,7 @@ export class MatchShard extends DurableObject<Env> {
   async alarm() {
     this.budget.charge('calls')
     this.wake=Infinity
+    this.observePeak()
     const now=Date.now()
     for(const entry of this.live.values()) {
       const {s,ws}=entry

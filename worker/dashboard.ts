@@ -29,6 +29,18 @@ const sections=[
 ]
 const icon=(d:string)=>`<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`
 const styles=`
+.trends{margin-top:20px}
+.trends .filters{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.trends .filters button{padding:7px 10px}
+.trends .bars[hidden]{display:none}
+.trends .bars{display:flex;align-items:end;height:168px;margin:14px 0 4px;border-bottom:1px solid #dae2ed;background:repeating-linear-gradient(to top,transparent 0 41px,#edf1f6 41px 42px)}
+.trends .bars button{flex:1;height:100%;min-width:0;padding:0;border:none;background:transparent;justify-content:center}
+.trends .bars svg{width:80%;max-width:56px;height:100%;fill:#627daa}
+.trends .bars button:hover svg,.trends .bars button[aria-pressed=true] svg{fill:#e79361}
+.trends .bars button[aria-pressed=true]{background:#ffefe580}
+.trends .bars button{color:#79859a}
+.trends .reading{margin-top:12px;background:#f6f8fc;padding:10px;border-radius:10px}
+
 .word-field{width:100%;min-width:0;display:block;margin:8px 0 14px;padding:12px;border:1px solid #ccd4df;border-radius:10px;font:inherit;color:inherit;resize:vertical}
 .word-list{max-height:50vh;overflow:auto}
 *{box-sizing:border-box}
@@ -222,6 +234,66 @@ function status(root,data){
   const paused=data.maintenance||['restricted','emergency'].includes(data.capacity.tier)
   add(root,'span',paused?'New matching paused':'Matching enabled','badge'+(paused?'':' good'))
 }
+let metric='sessions',period=7
+function trends(root,history){
+  const card=panel(root,'Daily activity')
+  card.className='trends'
+  const range=add(card,'select')
+  range.setAttribute('aria-label','Date range')
+  for(const n of [7,14,30])add(range,'option','Last '+n+' days').value=n
+  range.value=period
+  const heading=add(card,'div','','row')
+  heading.append(card.querySelector('h2'),range)
+  const labels={sessions:'New sessions',matches:'Chat matches',peak:'Peak online'}
+  const filters=add(card,'div','','filters')
+  const summary=add(card,'div','','row')
+  const bars=add(card,'div','','bars')
+  const dates=add(card,'div','','row')
+  const reading=add(card,'p','','reading')
+  reading.setAttribute('aria-live','polite')
+  add(card,'p','UTC days · Today is partial. Sessions count chat starts, not unique visitors or page views. Peak online counts simultaneous connections from tracking start. Dashes indicate missing records.','note')
+  function draw(){
+    for(const el of [filters,summary,bars,dates])el.replaceChildren()
+    for(const [key,label] of Object.entries(labels)){
+      const button=add(filters,'button',label,key===metric?'primary':'')
+      button.setAttribute('aria-pressed',String(key===metric))
+      button.onclick=()=>{metric=key;draw();filters.querySelector('.primary').focus()}
+    }
+    const rows=history.slice(-period)
+    const recorded=rows.filter(row=>row[metric]!=null)
+    const best=recorded.sort((a,b)=>b[metric]-a[metric])[0]
+    if(!best){reading.textContent='No records yet for this period.';bars.hidden=true;return}
+    bars.hidden=false
+    const max=best[metric]
+    add(summary,'strong','Highest · '+num(max)+' on '+best.day)
+    if(metric!=='peak')add(summary,'small','Recorded total · '+num(recorded.reduce((sum,row)=>sum+row[metric],0)))
+    const format=row=>row.day+' · '+Object.entries(labels).map(([key,label])=>label+' '+(row[key]==null?'—':num(row[key]))).join(' · ')
+    for(const row of rows){
+      const value=row[metric]
+      const btn=add(bars,'button',value==null?'–':'')
+      btn.title=format(row)
+      btn.setAttribute('aria-label',btn.title)
+      if(value!=null){
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+        svg.setAttribute('viewBox','0 0 40 160')
+        svg.setAttribute('preserveAspectRatio','none')
+        const rect=document.createElementNS(svg.namespaceURI,'rect')
+        const height=value?Math.max(3,155*value/max):1
+        for(const [k,v] of Object.entries({width:40,height,y:160-height,rx:3}))rect.setAttribute(k,v)
+        svg.append(rect)
+        btn.append(svg)
+      }
+      btn.onclick=btn.onfocus=()=>{
+        for(const child of bars.children)child.setAttribute('aria-pressed',String(child===btn))
+        reading.textContent=btn.title
+      }
+    }
+    for(const index of [0,Math.floor(rows.length/2),rows.length-1])add(dates,'small',rows[index].day.slice(5))
+    bars.lastElementChild.click()
+  }
+  range.onchange=()=>{period=Number(range.value);draw()}
+  draw()
+}
 function stats(root,data,id){
   if(id==='quota'){
     const cap=panel(root,'Estimated remaining capacity')
@@ -257,6 +329,7 @@ function stats(root,data,id){
     return
   }
   cards(root,data,[['Connected','Connected','live','Now'],['Waiting','Waiting','overview','In queue'],['Sessions','Sessions','quota','Today · UTC'],['Matches','Matches','live','Today · UTC']])
+  if(id==='overview'&&data.history)trends(root,data.history)
   const split=add(root,'div','','split')
   if(id==='overview'){
     const mod=panel(split,'Moderation')
@@ -278,7 +351,7 @@ function stats(root,data,id){
     if(data.capacity.warning!=='normal')add(row,'span',data.capacity.warning==='paused'?'Admission paused':'Limited capacity','badge')
     add(row,'a','View quota & usage  →').href='#quota'
   }
-  add(root,'p','Daily totals reset at 00:00 UTC. Historical analytics are unavailable.','note')
+  add(root,'p','Daily totals reset at 00:00 UTC.','note')
 }
 function inbox(root,data){
   const box=panel(root,'support@shecstrangers.online')

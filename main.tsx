@@ -1,3 +1,4 @@
+import {MysteryBox} from './MysteryBox'
 import {SavedChats} from './SavedChats'
 import {Share} from './Share'
 import {Seo,guide} from './Seo'
@@ -118,6 +119,7 @@ export function Homepage({initialEnglish=false,alternative=false}:{initialEnglis
         <button onClick={()=>location.hash="#before-start"} className="start">{t("চ্যাট শুরু করুন","Start Chatting")} <ArrowRight/></button>
         <p className="text-center">{t('১৮+ · রেজিস্ট্রেশন লাগে না','18+ · No registration required')}　•　{t('র‍্যান্ডম ম্যাচ','Random match')}</p>
       </div>
+      <MysteryBox en={english}/>
       <a className="block mt-5 text-center underline text-sm" href={home+guide}>{t("চ্যাট কীভাবে কাজ করে?","How does chat work?")}</a>
       <p className="community">{t("শ্যামলী ইঞ্জিনিয়ারিং কলেজের শিক্ষার্থীদের জন্য স্বাধীন উদ্যোগ। কলেজের অফিসিয়াল প্ল্যাটফর্ম নয়। শিক্ষার্থী পরিচয় যাচাই করা হয় না।","An independent community for Shyamoli Engineering College students. Unofficial and open to adults 18+. Student status is unverified.")}</p>
       </>}

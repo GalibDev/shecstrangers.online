@@ -1,11 +1,13 @@
-import { parseServerEvent,reactions,type ClientEvent,type ServerEvent,type Reaction,type Choice } from './protocol'
+import { rounds,type GameView,type GameAction,parseServerEvent,reactions,type ClientEvent,type ServerEvent,type Reaction,type Choice } from './protocol'
 
 export type Status = 'searching'|'connected'|'reconnecting'|'disconnected'|'ended'|'error'|'expired'
 export type Message = { id:number;text:string;mine:boolean;time:number;reply?:number;myReaction?:Reaction;theirReaction?:Reaction;seen?:boolean;delivered?:boolean }
-export type Snapshot = { status:Status;offer?:string;requested?:boolean;invited?:boolean;strike?:number;strikeEvent?:number;messages:Message[];typing:boolean;count?:number;rejected?:boolean;notice?:'capacity'|'reported'|'blocked'|'unsafe'|'moderation' }
+export type Snapshot = {like?:"liked"|"mutual"; scores?:{id:string;after:number;score:number}[];game?:GameView;gameUnavailable?:boolean;gameWait?:boolean;status:Status;offer?:string;requested?:boolean;invited?:boolean;strike?:number;strikeEvent?:number;messages:Message[];typing:boolean;count?:number;rejected?:boolean;notice?:'capacity'|'reported'|'blocked'|'unsafe'|'moderation' }
 export interface ChatService {
   search(options:Choice,resumeRoom?:string):void
   send(text:string,reply?:number):boolean
+  like():void
+  game(action:GameAction,id?:string):boolean
   react(id:number,emoji:Reaction|null):void
   typing():void
   moderate(action:'report'|'block',category:string,details:string):void
@@ -36,7 +38,7 @@ function restore(room:string):Message[]{
   finally{clearRefresh()}
 }
 
-export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:boolean)=>void):ChatService{
+export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:boolean)=>void,onGift?:(text:string)=>void,onMilestone?:(count:number)=>void):ChatService{
   let state:Snapshot={status:'searching',messages:[],typing:false}
   let socket:WebSocket|undefined, choice:Choice
   let stopped=false,room='',seq=0,attempt=0,generation=0,lastTyping=0,read=0
@@ -57,11 +59,12 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
       clearTimeout(offerTimer)
       state={...state,offer:undefined,requested:false}
     }
+    if(change.status==='searching'||change.status==='ended')change.scores=undefined
     state={...state,...change}
     if(!state.offer)state.invited=false
     if(history.state?.chat && history.state.room!==room){
       clearRefresh()
-      history.replaceState({chat:true,room,...choice},'')
+      history.replaceState({chat:true,room,started:room?Date.now():undefined,...choice},'')
     }
     update(state)
   }
@@ -157,7 +160,7 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
     if(e.type==='online') return publish({count:e.count})
     if(e.type==='ready') {
       if(room) return fail('disconnected')
-      post({type:'join',...choice})
+      post({type:'join',...choice,game:true})
       return
     }
     if(e.type==='error') {
@@ -176,19 +179,21 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
     }
     if(e.type==='match') {
       if(room&&room!==e.room)return fail('disconnected')
+      if(restoring||room===e.room)post({type:'likeSync',room:e.room})
+      if(restoring)post({type:'gameReady',room:e.room})
       deadline=attempt=0
-      if(room!==e.room) { read=delivered=lastTyping=0; publish({messages:[]}) }
+      if(room!==e.room) { read=delivered=lastTyping=0; publish({messages:[],scores:undefined,like:undefined}) }
       room=e.room
       window.addEventListener('pagehide',checkpoint)
       seq=e.seq
       const messages=restoring?restore(room):state.messages
       restoring=false
-      publish({status:'connected',typing:false,rejected:false,messages})
+      publish({status:'connected',game:undefined,gameUnavailable:false,gameWait:false,typing:false,rejected:false,messages})
       markSeen()
       return
     }
     if(!room && e.type==='disconnected' && state.status==='searching'){
-      post({type:'join',...choice})
+      post({type:'join',...choice,game:true})
       return
     }
     if(!('room' in e) || e.room!==room) return
@@ -207,6 +212,19 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
         clearTimeout(typingTimer)
         typingTimer=window.setTimeout(()=>publish({typing:false}),3800)
         break
+      case 'gameUnavailable':publish({gameUnavailable:true});break
+      case 'gameWait':publish({gameWait:true});break
+      case 'game':{
+        const game=e.game??undefined
+        let scores=state.scores
+        const finished=game?.round===rounds&&game.other!==-1
+        if(finished&&!scores?.some(item=>item.id===game.id)){
+          const after=state.messages.at(-1)?.id??0
+          scores=[...(scores??[]).slice(-19),{id:game.id,after,score:game.score}]
+        }
+        publish({gameUnavailable:false,gameWait:false,game:finished?undefined:game,scores})
+        break
+      }
       case 'reaction':
         publish({messages:state.messages.map(m=>m.id===e.id?{...m,[e.mine?'myReaction':'theirReaction']:e.emoji??undefined}:m)})
         break
@@ -214,9 +232,12 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
         publish({strike:e.level,strikeEvent:(state.strikeEvent??0)+1,notice:'unsafe',rejected:false})
         if(e.level>=3&&e.level<=5)fail('ended')
         break
+      case 'liked': case 'mutual': publish({like:e.type});break
       case 'message':
         if(state.messages.some(m=>m.id===e.id)) break
+        if([50,100,200,500].includes(e.id))onMilestone?.(e.id)
         publish({messages:[...state.messages.slice(-299),e],typing:e.mine?state.typing:false,rejected:false})
+        if(e.text.startsWith('🎁 '))onGift?.(e.text)
         if(!e.mine) {
           if(document.hidden||!document.hasFocus())notify()
           read=e.id
@@ -283,7 +304,7 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
         return
       }
       publish({messages:[],status:resumeRoom?'reconnecting':'searching',typing:false})
-      if(!room && post({type:'join',...choice})) return
+      if(!room && post({type:'join',...choice,game:true})) return
       stop()
       stopped=false
       room=resumeRoom||''
@@ -300,6 +321,12 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
         lastTyping=Date.now()
         post({type:'typing',room})
       }
+    },
+    like(){if(room&&state.status==='connected'&&!state.like)post({type:'like',room})},
+    game(action,id=''){
+      if(!room||state.status!=='connected'||!post({type:'game',room,action,id}))return false
+      if(action==='invite')publish({gameUnavailable:false,gameWait:false})
+      return true
     },
     react(id,emoji){if(room)post({type:'react',room,id,emoji})},
     send(text,reply) { publish({notice:undefined});return !!room && post({type:'send',room,text,reply,seq:++seq}) },

@@ -1,25 +1,31 @@
+export type GameAction='invite'|'accept'|'end'|'next'|'left'|'right'
+export type GameView={id:string;phase:'sent'|'invited'|'playing';round:number;question:number;mine:number;other:number;score:number}
+export const rounds=10
+export const questionCount=100
 export const reactions=['😂','❤️','😮','😢','😡','👍'] as const
 export type Reaction=typeof reactions[number]
 const validReaction=(value:unknown)=>value===null||reactions.some(r=>r===value)
 export type Choice = { worldwide:boolean; interests:string[] }
 export type ClientEvent =
-  | ({type:'join'} & Choice)
+  | {type:'game';room:string;action:GameAction;id:string}
+  | ({type:'join';game?:true} & Choice)
   | {type:'cancel'}
   | {type:'block';room:string}
   | {type:'report';room:string;category:string;details:string}
-  | {type:'next'|'disconnect'|'finish'|'again'|'decline'|'typing'|'probe';room:string}
+  | {type:'next'|'disconnect'|'finish'|'again'|'decline'|'typing'|'probe'|'like'|'likeSync'|'gameReady';room:string}
   | {type:'send';room:string;seq:number;text:string;reply?:number}
   | {type:'react';room:string;id:number;emoji:Reaction|null}
   | {type:'seen'|'delivered';room:string;id:number}
 
 export type ServerEvent =
+  | {type:'game';room:string;game:GameView|null}
   | {type:'ready'|'searching'|'cancelled'|'expired'}
   | {type:'online';count:number}
   | {type:'reported'|'blocked';room:string}
   | {type:'error';code:'invalid'|'limit'|'room'|'busy'|'unavailable'|'unsafe'|'moderation'}
   | {type:'match';room:string;seq:number}
   | {type:'offer'|'withdraw'|'invitation';room:string}
-  | {type:'alive'|'typing'|'reconnecting'|'disconnected'|'ended';room:string}
+  | {type:'liked'|'mutual'|'gameUnavailable'|'gameWait'|'alive'|'typing'|'reconnecting'|'disconnected'|'ended';room:string}
   | {type:'message';room:string;id:number;time:number;text:string;mine:boolean;reply?:number}
   | {type:'reaction';room:string;id:number;mine:boolean;emoji:Reaction|null}
   | {type:'strike';room:string;level:number}
@@ -34,15 +40,17 @@ export function parseEvent(raw:string,limit:number):ClientEvent|null {
   if(!e || typeof e!=='object' || Array.isArray(e)) return null
   const n=Object.keys(e).length
   if(e.type==='cancel') return n===1?e:null
-  if(e.type==='join') return n===3 && typeof e.worldwide==='boolean' &&
+  if(e.type==='join') return (e.game===undefined?n===3:n===4&&e.game===true) && typeof e.worldwide==='boolean' &&
     Array.isArray(e.interests) && e.interests.length<=5 &&
     e.interests.every((i:unknown)=>typeof i==='string' && topics.includes(i)) &&
     new Set(e.interests).size===e.interests.length ? e:null
   if(typeof e.room!=='string'|| !/^[a-f0-9-]{36}$/.test(e.room)) return null
   switch(e.type) {
+    case 'game':return n===4&&typeof e.id==='string'&&(e.action==='invite'?e.id==='':
+      ['accept','end','next','left','right'].includes(e.action)&&/^[a-f0-9-]{36}$/.test(e.id))?e:null
     case 'block':return n===2?e:null
     case 'report':return n===4 && categories.includes(e.category) && typeof e.details==='string' && e.details.length<=500?e:null
-    case 'decline': case 'again': case 'finish': case 'next': case 'disconnect': case 'probe': case 'typing': return n===2?e:null
+    case 'decline': case 'again': case 'finish': case 'next': case 'disconnect': case 'like': case 'likeSync': case 'gameReady': case 'probe': case 'typing': return n===2?e:null
     case 'react':return n===4&&Number.isSafeInteger(e.id)&&e.id>0&&validReaction(e.emoji)?e:null
     case 'send': return (e.reply===undefined?n===4:n===5&&Number.isSafeInteger(e.reply)&&e.reply>0) && Number.isSafeInteger(e.seq) && e.seq>0 &&
       typeof e.text==='string' && e.text.length<=limit && e.text.trim()?e:null
@@ -81,9 +89,17 @@ export function parseServerEvent(raw:string):ServerEvent {
       case 'match':
         if(n===3 && hasRoom && Number.isSafeInteger(e.seq) && e.seq>=0) return e
         break
-      case 'invitation': case 'offer': case 'withdraw': case 'reported': case 'blocked': case 'alive': case 'typing': case 'reconnecting': case 'disconnected': case 'ended':
+      case 'liked': case 'mutual': case 'gameUnavailable': case 'gameWait': case 'invitation': case 'offer': case 'withdraw': case 'reported': case 'blocked': case 'alive': case 'typing': case 'reconnecting': case 'disconnected': case 'ended':
         if(n===2 && hasRoom) return e
         break
+      case 'game':{
+        const g=e.game
+        if(n===3&&hasRoom&&(g===null||(g&&Object.keys(g).length===7&&typeof g.id==='string'&&/^[a-f0-9-]{36}$/.test(g.id)
+          &&['sent','invited','playing'].includes(g.phase)&&Number.isInteger(g.round)&&g.round>=0&&g.round<=rounds
+          &&Number.isInteger(g.question)&&g.question>=0&&g.question<questionCount&&[-1,0,1].includes(g.mine)
+          &&[-1,0,1].includes(g.other)&&Number.isInteger(g.score)&&g.score>=0&&g.score<=g.round)))return e
+        break
+      }
       case 'reaction':
         if(n===5&&hasRoom&&positive(e.id)&&typeof e.mine==='boolean'&&validReaction(e.emoji))return e
         break

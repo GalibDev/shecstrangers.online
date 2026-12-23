@@ -1,9 +1,14 @@
+import {MatchCard} from './MatchCard'
+import {useReward,rewards} from './MysteryBox'
+import {useGiftEffects} from './GiftEffects'
+import {Duration,gifts} from './ChatExtras'
+import {QuestionGame} from './QuestionGame'
 import { useEffect, useRef, useState } from 'react'
 import { House, Save, Flag, Ban, LogOut, Reply, Users, ShieldAlert, ShieldCheck, X, Smile, Send, FastForward, EllipsisVertical } from 'lucide-react'
 import {copies} from './SavedChats'
-import {Bell,RefreshCw} from 'lucide-react'
+import {Heart,Share2,UserPlus,Gift,Trophy,Gamepad2,Bell,RefreshCw} from 'lucide-react'
 import {useAlerts} from './alerts'
-import {reactions} from './protocol'
+import {rounds,reactions} from './protocol'
 import { chatService, type Message, type Snapshot } from './chat-service'
 import './chat.css'
 
@@ -21,11 +26,26 @@ const menuItems=[['home',House],['save',Save],['report',Flag],['block',Ban],['en
 export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
   const [state,update] = useState<Snapshot>({status:'searching',messages:[],typing:false})
   const alerts=useAlerts()
-  const [service] = useState(()=>chatService(update,alerts.notify))
+  const {receive,effect}=useGiftEffects(state.status==='connected')
+  const [party,setParty]=useState<number|'mutual'>()
+  const [service] = useState(()=>chatService(update,alerts.notify,receive,setParty))
+  useEffect(()=>{
+    if(state.status!=='connected')setParty(undefined)
+    else if(state.like==='mutual')setParty('mutual')
+  },[state.like,state.status])
+  useEffect(()=>{
+    if(!party)return
+    const id=setTimeout(()=>setParty(undefined),2600)
+    return ()=>clearTimeout(id)
+  },[party])
   const [draft,setDraft] = useState('')
   const [reply,setReply]=useState<Message>()
   const [target,select]=useState<number>()
   const [result,setResult]=useState('')
+  const reward=useReward()
+  const [cardScore,setCardScore]=useState<number>()
+  const giftBox=useRef<HTMLDialogElement>(null)
+  const friendBox=useRef<HTMLDialogElement>(null)
   const picker=useRef<HTMLDialogElement>(null)
   const hold=useRef<number>(0)
   const swipe=useRef<{x:number;y:number;id:number;node:HTMLDivElement}|null>(null)
@@ -70,12 +90,27 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
   const input = useRef<HTMLInputElement>(null)
   const {status,messages,typing} = state
   const connected = status==='connected'
+  const [invite,setInvite]=useState<'idle'|'sending'|'retry'>('idle')
+  const tap=useRef<{x:number;y:number}|null>(null)
+  useEffect(()=>{
+    if(!connected||state.game||state.gameWait||state.gameUnavailable){
+      setInvite('idle')
+      return
+    }
+    if(invite!=='sending')return
+    const timer=window.setTimeout(()=>setInvite('retry'),6000)
+    return ()=>clearTimeout(timer)
+  },[connected,state.game,state.gameWait,state.gameUnavailable,invite])
+  function invitePlayer(){
+    if(invite==='sending')return
+    setInvite(service.game('invite')?'sending':'retry')
+  }
   const language = t('bn','en')
   const preferences = {worldwide,interests:ids}
   const [initial] = useState(preferences)
   const suspended=!!state.strike&&state.strike>=3&&state.strike<=5
   useEffect(()=>{
-    if(!connected){release();picker.current?.close();setReply(undefined)}
+    if(!connected){giftBox.current?.close();release();picker.current?.close();setReply(undefined)}
     if(status==='disconnected'||suspended)modal.current?.close()
     return release
   },[connected,status,suspended])
@@ -155,7 +190,7 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
   },[])
   useEffect(()=>{
     if(log.current) log.current.scrollTop=log.current.scrollHeight
-  },[messages.at(-1)?.id,typing,state.notice,state.rejected,status,state.strike,result,state.offer,state.invited])
+  },[state.scores,messages.at(-1)?.id,typing,state.notice,state.rejected,status,state.strike,result,state.offer,state.invited])
   const labels = {
     expired:t('সেশনের সময় শেষ','Session expired'),
     searching:t('খোঁজা হচ্ছে…','Searching…'),connected:t('সংযুক্ত','Connected'),
@@ -192,6 +227,11 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
     (suspended?t('নিষেধাজ্ঞার সময়কাল ','Suspended for ')+durations[level-1]+t('। ','. '):'')+
     (level===5?t('পরের বার স্থায়ী নিষেধাজ্ঞার জন্য পর্যালোচনা হবে।','Next violation triggers permanent ban review.'):
       t('আবার নিয়ম ভাঙলে '+durations[level]+' চ্যাট বন্ধ থাকবে।','Next ban lasts '+durations[level]+'.'))
+  const timeline:(Message|{id:string;score:number})[]=[...messages]
+  for(const item of [...(state.scores??[])].reverse()){
+    const next=messages.findIndex(m=>m.id>item.after)
+    timeline.splice(next<0?messages.length:next,0,item)
+  }
   const current=messages.find(m=>m.id===target)
   const replyText=t('উত্তর দিন','Reply')
   const reactText=t('প্রতিক্রিয়া','React')
@@ -229,13 +269,40 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
     }}>
       <div className="peer card">
         <span className={connected?'bg-green-600':'bg-stone-400'}/>
-        <div><strong>{t('অপরিচিত','Stranger')}</strong><p role="status">{labels[status]}</p></div>
+        <div><strong>{t('অপরিচিত','Stranger')}</strong><p role="status">{labels[status]}{connected&&history.state?.started&&<> · <Duration start={history.state.started} lang={language}/></>}</p></div>
         {level>0&&<button ref={badge} type="button" className="strike-badge" data-level={level}
           aria-label={warningTitle+' '+level.toLocaleString(language)+'/'+t('৬','6')}
           aria-expanded={warningMode!=='closed'} aria-controls="strike-details"
           onClick={()=>setWarningMode(mode=>mode==='details'?'closed':'details')}>
           <ShieldAlert size={17} aria-hidden="true"/>{level.toLocaleString(language)}/{t('৬','6')}
         </button>}
+        {connected&&!suspended&&!state.game&&<button type="button" className="game-invite"
+          title={t('প্রশ্নের খেলা','Question Game')}
+          aria-label={t('প্রশ্নের খেলার আমন্ত্রণ পাঠান','Invite to Question Game')}
+          disabled={invite==='sending'}
+          onPointerDown={e=>{
+            if(e.pointerType==='touch'&&e.isPrimary){
+              e.preventDefault()
+              tap.current={x:e.clientX,y:e.clientY}
+            }
+          }}
+          onPointerCancel={()=>{tap.current=null}}
+          onPointerUp={e=>{
+            const start=tap.current
+            tap.current=null
+            if(start&&e.pointerType==='touch'&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<12)invitePlayer()
+          }}
+          onClick={invitePlayer}>
+          <Gamepad2 size={24} aria-hidden="true"/>
+        </button>}
+        {connected&&!suspended&&<button type="button" className="like-chat" aria-pressed={!!state.like}
+          aria-label={state.like==='mutual'?t('দুজনই লাইক দিয়েছেন','Mutual like'):state.like?t('লাইক দিয়েছেন','Liked'):t('লাইক দিন','Like stranger')}
+          disabled={!!state.like} onClick={()=>service.like()}>
+          <Heart size={21} fill={state.like?'currentColor':'none'}/>{state.like==='mutual'&&<Heart size={13} fill="currentColor"/>}
+        </button>}
+        {connected&&!suspended&&<button className="friend-preview" type="button" aria-haspopup="dialog"
+          aria-label={t('বন্ধু যোগ করুন','Add friend')} title={t('বন্ধু যোগ করুন','Add friend')}
+          onClick={()=>friendBox.current?.showModal()}><UserPlus size={22} aria-hidden="true"/></button>}
         {!suspended&&<details ref={menu} onKeyDown={e=>{
           if(e.key==='Escape'){
             e.currentTarget.open=false
@@ -244,6 +311,10 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
         }}>
           <summary aria-label={t('চ্যাট মেনু','Chat menu')}><EllipsisVertical/></summary>
           <div className="card">
+            {connected&&<button onClick={()=>{
+              if(menu.current)menu.current.open=false
+              giftBox.current?.showModal()
+            }}><Gift size={18}/>{t('উপহার পাঠান','Send a gift')}</button>}
             {menuItems.map(([key,Icon])=><button key={key}
               disabled={key==='save'?!messages.length:(key==='report'||key==='block')&&!connected}
               onClick={()=>ask(key)}><Icon size={18} aria-hidden="true"/>
@@ -257,9 +328,23 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
           </div>
         </details>}
       </div>
-      <div className="messages" ref={log} role="log" tabIndex={0} aria-label={t('চ্যাট বার্তা','Chat messages')}>
+      {connected&&!state.game&&!state.gameWait&&!state.gameUnavailable&&invite!=='idle'&&<p role="status" className="tip">
+        {invite==='sending'?t('আমন্ত্রণ পাঠানো হচ্ছে…','Sending invitation…'):t('আমন্ত্রণ নিশ্চিত হয়নি। আবার চাপুন।','Invitation not confirmed. Tap again.')}
+      </p>}
+      {connected&&state.gameUnavailable&&<p role="status" className="tip">{t('অপরজনের পেজে গেমের সাপোর্ট নিশ্চিত হয়নি। তাঁকে পেজ রিফ্রেশ করতে বলুন, তারপর আবার চাপুন।','Game support unconfirmed. Ask your partner to refresh, then tap again.')}</p>}
+      {connected&&state.gameWait&&<p role="status" className="tip">{t('আবার আমন্ত্রণ পাঠাতে আগের আমন্ত্রণের পর ৩০ সেকেন্ড অপেক্ষা করুন।','Allow 30 seconds between game invites.')}</p>}
+      {connected&&state.game&&<QuestionGame game={state.game} t={t} send={service.game}/>}
+      <div className={reward?.[0]==='🌌'?'messages galaxy':'messages'} ref={log} role="log" tabIndex={0} aria-label={t('চ্যাট বার্তা','Chat messages')}>
         <p className="tip"><ShieldCheck size={18}/>{t('নাম, ফোন নম্বর বা ঠিকানা শেয়ার করবেন না।','Keep your name, number and address private.')}</p>
-        {messages.map(m=><div key={m.id} className={m.mine?'bubble mine':'bubble'}
+        {timeline.map(m=>'score' in m?<div key={m.id} className="game-score">
+          <strong><Trophy size={16} aria-hidden="true"/>{t('খেলা শেষ','Game complete')} · {(m.score*100/rounds).toLocaleString(language)}% {t('মিল','match')}</strong>
+          <p>{m.score.toLocaleString(language)}/{rounds.toLocaleString(language)} {t('প্রশ্নে পছন্দ মিলেছে','answers matched')}</p>
+          <button type="button" onClick={()=>setCardScore(m.score)}><Share2 size={15}/>{t('ফলাফল শেয়ার','Share result')}</button>
+          {connected&&!state.game&&!state.gameUnavailable&&m.id===state.scores?.at(-1)?.id&&
+            <button type="button" disabled={invite==='sending'} onClick={invitePlayer}>
+              <RefreshCw size={14} aria-hidden="true"/>{t('আবার খেলুন','Play again')}
+            </button>}
+        </div>:<div key={m.id} className={m.mine?'bubble mine':'bubble'}
           onPointerDown={e=>{
             release()
             if(!connected||e.pointerType==='mouse'||!e.isPrimary||(e.target as Element).closest('button'))return
@@ -286,7 +371,7 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
           }}
           onContextMenu={e=>{if(connected){e.preventDefault();open(m)}}}>
           {m.reply&&<blockquote>{messages.find(q=>q.id===m.reply)?.text.slice(0,100)??t('বার্তাটি আর নেই','Message unavailable')}</blockquote>}
-          <p dir="auto">{m.text}</p>
+          <p dir="auto" className={[...gifts,...rewards].some(([icon])=>m.text==='🎁 '+icon)?'gift-message':undefined}>{m.text}</p>
           <small>{clock.format(m.time)} {m.mine && (m.seen?t('দেখেছেন','Seen ✓✓'):m.delivered?t('পৌঁছেছে','Delivered'):'')}</small>
           {(m.myReaction||m.theirReaction)&&<div className="text-sm">
             {m.myReaction&&<span aria-label={t('আপনি','You')+' '+m.myReaction}>{m.myReaction}</span>}
@@ -348,6 +433,31 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
         <button aria-label={t('পাঠান','Send')} disabled={!connected || !draft.trim()} onMouseDown={e=>e.preventDefault()}><Send size={19}/></button>
       </form>
     </main>}
+    {effect}
+    {party&&connected&&<div key={party} role="status" className="chat-party">
+      <b aria-hidden="true">{party==='mutual'?'💞':'🔥'}</b>
+      {party==='mutual'?t('দুজনই একে অপরকে লাইক দিয়েছেন!','You both liked each other!'):
+        t('একসাথে '+party.toLocaleString('bn')+'টি মেসেজ! ',party+' messages together!')}
+    </div>}
+    {connected&&<dialog ref={friendBox} className="text-center" aria-labelledby="friend-title">
+      <UserPlus className="mx-auto mb-3 rounded-full bg-[#ede9fe] p-3" size={52} aria-hidden="true"/>
+      <h2 id="friend-title" className="text-lg font-semibold">{t('বন্ধু যোগ করার সুবিধা শিগগিরই আসছে!','Add friend · Coming soon!')}</h2>
+      <form method="dialog"><button className="pill mx-auto mt-4 bg-[#ede9fe]">{t('ঠিক আছে','Got it')}</button></form>
+    </dialog>}
+    {cardScore!==undefined&&<MatchCard score={cardScore} bn={language==='bn'} close={()=>setCardScore(undefined)}/>}
+    <dialog ref={giftBox} aria-labelledby="gift-title">
+      <div className="flex justify-between items-center">
+        <h2 className="font-semibold" id="gift-title">{t('ভার্চুয়াল উপহার','Virtual gifts')}</h2>
+        <button className="size-11" aria-label={t('বন্ধ করুন','Close')} onClick={()=>giftBox.current?.close()}><X size={18}/></button>
+      </div>
+      <p className="text-sm mb-3">{t('পাঠাতে একটি উপহারে চাপুন। সবগুলোই ফ্রি।','Tap a gift to send it. All gifts are free.')}</p>
+      <div className="grid grid-cols-3 gap-2">
+        {(reward&&reward[0]!=='🌌'?[reward,...gifts]:gifts).map(([icon,bn,en])=><button key={icon} className="rounded-xl py-3 bg-[#ede9fe] flex-col text-sm"
+          disabled={!connected} onClick={()=>{
+            if(service.send('🎁 '+icon))giftBox.current?.close()
+          }}><span className="text-3xl" aria-hidden="true">{icon}</span>{t(bn,en)}</button>)}
+      </div>
+    </dialog>
     <dialog ref={picker} aria-label={reactText} className="react-picker">
       <div className="flex justify-between">
         <button className="pill" disabled={!current} onClick={()=>current&&quote(current)}>{replyText}</button>
