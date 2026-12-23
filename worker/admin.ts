@@ -10,7 +10,7 @@ import {dashboard,page} from './dashboard'
 export type AdminConfig={
   STAGING_PASSWORD?:string
   GOOGLE_CLIENT_ID?:string;GOOGLE_CLIENT_SECRET?:string;OWNER_EMAIL?:string;OWNER_TOTP?:string
-  ADMIN1_EMAIL?:string;ADMIN2_EMAIL?:string;ADMIN1_TOTP?:string;ADMIN2_TOTP?:string;ADMIN3_EMAIL?:string;ADMIN3_TOTP?:string
+  ADMIN1_EMAIL?:string;ADMIN2_EMAIL?:string;ADMIN1_TOTP?:string;ADMIN2_TOTP?:string;ADMIN3_EMAIL?:string;ADMIN3_TOTP?:string;ADMIN4_EMAIL?:string;ADMIN4_TOTP?:string
 }
 const deny=(status=403)=>new Response(null,{status})
 const random=()=>crypto.randomUUID()+crypto.randomUUID()
@@ -30,8 +30,8 @@ async function form(req:Request){
 export async function ownerRoute(req:Request,env:Env&AdminConfig,gate:string|null,provider=exchange){
   const {GOOGLE_CLIENT_ID:client,GOOGLE_CLIENT_SECRET:secret,OWNER_EMAIL:email,OWNER_TOTP:seed}=env
   if(!client||!secret||!email||!seed||env.SHARDS!=='1')return deny()
-  const emails=[email,env.ADMIN1_EMAIL,env.ADMIN2_EMAIL,env.ADMIN3_EMAIL].map(e=>e?.trim().toLowerCase()||'')
-  const seeds=[seed,env.ADMIN1_TOTP,env.ADMIN2_TOTP,env.ADMIN3_TOTP]
+  const emails=[email,env.ADMIN1_EMAIL,env.ADMIN2_EMAIL,env.ADMIN3_EMAIL,env.ADMIN4_EMAIL].map(e=>e?.trim().toLowerCase()||'')
+  const seeds=[seed,env.ADMIN1_TOTP,env.ADMIN2_TOTP,env.ADMIN3_TOTP,env.ADMIN4_TOTP]
   if(emails.some(e=>!e)||new Set(emails).size!==accounts.length||seeds.some(k=>!k||atob(k).length!==20)||new Set(seeds.map(k=>atob(k!))).size!==accounts.length)return deny()
   const url=new URL(req.url),path=url.pathname
   const get=req.method==='GET',post=req.method==='POST'
