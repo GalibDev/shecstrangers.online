@@ -110,6 +110,7 @@ async function handle(req:Request,env:StagingEnv) {
       .on('meta[name="robots"]',{element(el){el.setAttribute('content','noindex,nofollow')}})
       .on('link[rel="canonical"],link[rel="alternate"]',{element(el){el.remove()}})
       .transform(result)
+    if(url.hostname===env.STAGING_HOST)html.headers.set('Permissions-Policy','camera=(), microphone=(self), geolocation=()')
     const csp=html.headers.get('Content-Security-Policy')
     if(csp)html.headers.set('Content-Security-Policy',csp.replace("connect-src 'self'", "connect-src 'self' wss://"+url.host))
     return html

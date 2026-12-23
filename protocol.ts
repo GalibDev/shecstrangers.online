@@ -1,3 +1,15 @@
+export type VoiceAction='ready'|'invite'|'accept'|'stop'
+export type VoiceState='idle'|'sent'|'invited'|'active'|'limited'
+export type Clip={type:'clip';room:string;seq:number;effect:number;audio:string}
+export type VoiceRequest={type:'voice';room:string;action:VoiceAction}|Clip
+export type VoiceResponse={type:'voice';room:string;state:VoiceState}|(Clip & {mine:boolean})
+
+export function validClip(e:Clip){
+  return Number.isSafeInteger(e.seq)&&e.seq>0&&Number.isInteger(e.effect)&&e.effect>=0&&e.effect<8
+    &&typeof e.audio==='string'&&e.audio.length>=3200&&e.audio.length<=160000
+    &&e.audio.length%4===0&&!/[^A-Za-z0-9+/]/.test(e.audio)
+}
+
 export type GameAction='invite'|'accept'|'end'|'next'|'left'|'right'
 export type GameView={id:string;phase:'sent'|'invited'|'playing';round:number;question:number;mine:number;other:number;score:number}
 export const rounds=10
@@ -6,7 +18,7 @@ export const reactions=['😂','❤️','😮','😢','😡','👍'] as const
 export type Reaction=typeof reactions[number]
 const validReaction=(value:unknown)=>value===null||reactions.some(r=>r===value)
 export type Choice = { worldwide:boolean; interests:string[] }
-export type ClientEvent =
+export type ClientEvent = VoiceRequest
   | {type:'game';room:string;action:GameAction;id:string}
   | ({type:'join';game?:true} & Choice)
   | {type:'cancel'}
@@ -17,7 +29,7 @@ export type ClientEvent =
   | {type:'react';room:string;id:number;emoji:Reaction|null}
   | {type:'seen'|'delivered';room:string;id:number}
 
-export type ServerEvent =
+export type ServerEvent = VoiceResponse
   | {type:'game';room:string;game:GameView|null}
   | {type:'ready'|'searching'|'cancelled'|'expired'}
   | {type:'online';count:number}
@@ -33,11 +45,13 @@ export type ServerEvent =
 
 export const categories=['abuse','sexual','spam','underage','threat','other'] as const
 const topics = ['Music','Gaming','Studies','Tech','Chat']
-export function parseEvent(raw:string,limit:number):ClientEvent|null {
-  if(raw.length>Math.min(16384,limit*6+512)) return null
+export function parseEvent(raw:string,limit:number,voice=false):ClientEvent|null {
+  const large=raw.length>Math.min(16384,limit*6+512)
+  if(large&&(!voice||raw.length>160256)) return null
   let e
   try { e=JSON.parse(raw) } catch { return null }
   if(!e || typeof e!=='object' || Array.isArray(e)) return null
+  if(large&&e.type!=='clip')return null
   const n=Object.keys(e).length
   if(e.type==='cancel') return n===1?e:null
   if(e.type==='join') return (e.game===undefined?n===3:n===4&&e.game===true) && typeof e.worldwide==='boolean' &&
@@ -48,6 +62,8 @@ export function parseEvent(raw:string,limit:number):ClientEvent|null {
   switch(e.type) {
     case 'game':return n===4&&typeof e.id==='string'&&(e.action==='invite'?e.id==='':
       ['accept','end','next','left','right'].includes(e.action)&&/^[a-f0-9-]{36}$/.test(e.id))?e:null
+    case 'voice':return voice&&n===3&&['ready','invite','accept','stop'].includes(e.action)?e:null
+    case 'clip':return voice&&n===5&&validClip(e)?e:null
     case 'block':return n===2?e:null
     case 'report':return n===4 && categories.includes(e.category) && typeof e.details==='string' && e.details.length<=500?e:null
     case 'decline': case 'again': case 'finish': case 'next': case 'disconnect': case 'like': case 'likeSync': case 'gameReady': case 'probe': case 'typing': return n===2?e:null
@@ -79,6 +95,12 @@ export function parseServerEvent(raw:string):ServerEvent {
     switch(e.type) {
       case 'ready': case 'searching': case 'cancelled': case 'expired':
         if(n===1) return e
+        break
+      case 'voice':
+        if(hasRoom&&n===3&&['idle','sent','invited','active','limited'].includes(e.state))return e
+        break
+      case 'clip':
+        if(hasRoom&&n===6&&typeof e.mine==='boolean'&&validClip(e))return e
         break
       case 'online':
         if(n===2 && Number.isSafeInteger(e.count) && e.count>=0) return e

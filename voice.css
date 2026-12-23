@@ -1,0 +1,6 @@
+.voice-bar { flex:none; max-height:30dvh; overflow:auto; text-align:center; font-size:14px; background:#fff8f3; border-radius:16px }
+.voice-row {display:flex;align-items:center;justify-content:center;flex-wrap:wrap}
+.voice-bar button,.voice-bar select {display:inline-flex;min-height:40px;padding:6px 12px;border-radius:24px;background:#ede9fe;margin:3px}
+.voice-bar .voice-play {background:white;border:1px solid #ead8cd}
+.voice-bar p {padding:6px 12px}
+.voice-bar .voice-trigger {background:transparent}

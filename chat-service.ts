@@ -1,9 +1,13 @@
+import type {VoiceAction,VoiceState,Clip} from './protocol'
 import { rounds,type GameView,type GameAction,parseServerEvent,reactions,type ClientEvent,type ServerEvent,type Reaction,type Choice } from './protocol'
 
 export type Status = 'searching'|'connected'|'reconnecting'|'disconnected'|'ended'|'error'|'expired'
 export type Message = { id:number;text:string;mine:boolean;time:number;reply?:number;myReaction?:Reaction;theirReaction?:Reaction;seen?:boolean;delivered?:boolean }
-export type Snapshot = {like?:"liked"|"mutual"; scores?:{id:string;after:number;score:number}[];game?:GameView;gameUnavailable?:boolean;gameWait?:boolean;status:Status;offer?:string;requested?:boolean;invited?:boolean;strike?:number;strikeEvent?:number;messages:Message[];typing:boolean;count?:number;rejected?:boolean;notice?:'capacity'|'reported'|'blocked'|'unsafe'|'moderation' }
+export type VoiceClip=Clip & {mine:boolean}
+export type Snapshot = {like?:"liked"|"mutual";voice?:VoiceState;clips?:VoiceClip[];voiceError?:boolean; scores?:{id:string;after:number;score:number}[];game?:GameView;gameUnavailable?:boolean;gameWait?:boolean;status:Status;offer?:string;requested?:boolean;invited?:boolean;strike?:number;strikeEvent?:number;messages:Message[];typing:boolean;count?:number;rejected?:boolean;notice?:'capacity'|'reported'|'blocked'|'unsafe'|'moderation' }
 export interface ChatService {
+  voice(action:VoiceAction):boolean
+  clip(effect:number,audio:string):boolean
   search(options:Choice,resumeRoom?:string):void
   send(text:string,reply?:number):boolean
   like():void
@@ -39,6 +43,7 @@ function restore(room:string):Message[]{
 }
 
 export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:boolean)=>void,onGift?:(text:string)=>void,onMilestone?:(count:number)=>void):ChatService{
+  let voiceSeq=0
   let state:Snapshot={status:'searching',messages:[],typing:false}
   let socket:WebSocket|undefined, choice:Choice
   let stopped=false,room='',seq=0,attempt=0,generation=0,lastTyping=0,read=0
@@ -60,6 +65,11 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
       state={...state,offer:undefined,requested:false}
     }
     if(change.status==='searching'||change.status==='ended')change.scores=undefined
+    if(change.status&&change.status!=='connected'){
+      change.voice=undefined
+      change.clips=undefined
+      change.voiceError=false
+    }
     state={...state,...change}
     if(!state.offer)state.invited=false
     if(history.state?.chat && history.state.room!==room){
@@ -180,6 +190,10 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
     if(e.type==='match') {
       if(room&&room!==e.room)return fail('disconnected')
       if(restoring||room===e.room)post({type:'likeSync',room:e.room})
+      if(['localhost','127.0.0.1','staging.shecstrangers.online'].includes(location.hostname)){
+        post({type:'voice',room:e.room,action:'ready'})
+        publish({voice:'idle',clips:[],voiceError:false})
+      }
       if(restoring)post({type:'gameReady',room:e.room})
       deadline=attempt=0
       if(room!==e.room) { read=delivered=lastTyping=0; publish({messages:[],scores:undefined,like:undefined}) }
@@ -213,6 +227,13 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
         typingTimer=window.setTimeout(()=>publish({typing:false}),3800)
         break
       case 'gameUnavailable':publish({gameUnavailable:true});break
+      case 'voice':
+        if(e.state==='limited')publish({voiceError:true})
+        else publish({voice:e.state,voiceError:false,clips:e.state==='idle'?[]:state.clips})
+        break
+      case 'clip':
+        if(state.voice==='active')publish({clips:[...(state.clips??[]).slice(-5),e],voiceError:false})
+        break
       case 'gameWait':publish({gameWait:true});break
       case 'game':{
         const game=e.game??undefined
@@ -323,6 +344,8 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
       }
     },
     like(){if(room&&state.status==='connected'&&!state.like)post({type:'like',room})},
+    voice(action){return !!room&&state.status==='connected'&&post({type:'voice',room,action})},
+    clip(effect,audio){return !!room&&state.voice==='active'&&post({type:'clip',room,seq:++voiceSeq,effect,audio})},
     game(action,id=''){
       if(!room||state.status!=='connected'||!post({type:'game',room,action,id}))return false
       if(action==='invite')publish({gameUnavailable:false,gameWait:false})

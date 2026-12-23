@@ -1,3 +1,4 @@
+import {voiceEvent,resetVoice,type VoicePeer} from './voice'
 import {play,type Player} from './game'
 import {readSession,signSession} from './session'
 import {BlockedWords} from './words'
@@ -65,6 +66,8 @@ export async function route(req:Request,env:Env,authenticate=admin,staging=false
   } else if(session) return denied(400)
   if(!Number.isInteger(shard)||shard<0||shard>=Number(env.SHARDS)) return denied(400)
   if(!adminPath)headers.delete('content-length')
+  headers.delete('x-voice')
+  if(ws&&((staging&&gateExpiry&&url.hostname==='staging.shecstrangers.online')||(local&&env.LOCAL_TEST==='1')))headers.set('x-voice','1')
   headers.delete('x-gate-exp')
   if(staging && gateExpiry)headers.set('x-gate-exp',String(gateExpiry))
   headers.delete('Authorization')
@@ -104,7 +107,8 @@ export default {
   async scheduled(_event,env) { await purge(env.DB) }
 } satisfies ExportedHandler<Env>
 
-type State = Candidate & Player & {
+type State = Candidate & Player & VoicePeer & {
+  voiceBeta?:boolean
   offer?:{room:string;expires:number;accepted:boolean}
   exp:number; waiting:boolean; peer:string; room:string; until:number
   seq:number; incoming:number; seen:number; delivered:number
@@ -119,6 +123,7 @@ function emit(ws:WebSocket,event:ServerEvent) {
 }
 function clearRoom(s:State) {
   delete s.liked
+  resetVoice(s)
   delete s.game
   delete s.inviteAfter
   delete s.offer
@@ -373,6 +378,8 @@ export class MatchShard extends DurableObject<Env> {
       sid:row.sid,exp:row.exp,bd:req.headers.get('x-country')==='BD',
       last:'',worldwide:false,interests:[],window:now,events:0,sends:0
     }
+    s.voiceBeta=req.headers.get('x-voice')==='1'
+    resetVoice(s)
     const deadline=Number(req.headers.get('x-gate-exp'))
     if(deadline) {
       s.exp=Math.min(s.exp,deadline)
@@ -387,6 +394,7 @@ export class MatchShard extends DurableObject<Env> {
     this.observePeak()
     const other=this.live.get(s.peer)
     if(s.room && row.until>now && other?.s.room===s.room && other.s.peer===s.sid && other.s.until>now) {
+      resetVoice(other.s)
       s.until=other.s.until=0
       save(other)
       this.matched(entry)
@@ -502,7 +510,7 @@ export class MatchShard extends DurableObject<Env> {
       return
     }
     save(entry)
-    const e=typeof data==='string'?parseEvent(data,Number(this.env.MAX_LENGTH)):null
+    const e=typeof data==='string'?parseEvent(data,Number(this.env.MAX_LENGTH),s.voiceBeta===true):null
     if(!e) return emit(ws,{type:'error',code:'invalid'})
     const tier=this.budget.pressure().tier
     if(tier==='emergency'&&!['report','block','disconnect','finish','cancel'].includes(e.type)){
@@ -603,6 +611,15 @@ export class MatchShard extends DurableObject<Env> {
         if(peer.s.liked)emit(peer.ws,{type:'mutual',room})
       }
       if(s.liked)emit(ws,{type:peer.s.liked?'mutual':'liked',room})
+      return
+    }
+    if(e.type==='voice'||e.type==='clip'){
+      if(!s.voiceBeta||!peer.s.voiceBeta||this.moderation.banned(peer.s.sid))return emit(ws,{type:'voice',room,state:'limited'})
+      const responses:{target:Entry;event:import('../protocol').VoiceResponse}[]=[]
+      voiceEvent(s,peer.s,e,now,tier!=='normal',(event,other)=>responses.push({target:other?peer:entry,event}))
+      save(entry)
+      if(e.type==='voice'&&e.action==='stop')save(peer)
+      for(const {target,event} of responses)emit(target.ws,event)
       return
     }
     if(e.type==='game'){

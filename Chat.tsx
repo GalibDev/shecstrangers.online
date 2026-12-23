@@ -1,3 +1,4 @@
+import {Voice} from './Voice'
 import {MatchCard} from './MatchCard'
 import {useReward,rewards} from './MysteryBox'
 import {useGiftEffects} from './GiftEffects'
@@ -418,6 +419,7 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
         <div className="strike-meter" aria-hidden="true">{Array.from({length:6},(_,i)=><i key={i} className={i<level?'filled':''}/>)}</div>
         <small>{t('৩০ দিন নিয়ম মেনে চললে সতর্কতা রিসেট হবে।','Strikes reset after 30 days without a violation.')}</small>
         </aside></div>}
+      {connected&&!suspended&&state.voice&&<Voice state={state} service={service} t={t}/>}
       <form className="composer" onSubmit={e=>{
         e.preventDefault()
         if(!connected || !draft.trim()) return
