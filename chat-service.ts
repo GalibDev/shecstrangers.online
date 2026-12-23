@@ -239,7 +239,7 @@ export function chatService(update:(state:Snapshot)=>void,notify:(invitation?:bo
         publish({messages:[...state.messages.slice(-299),e],typing:e.mine?state.typing:false,rejected:false})
         if(e.text.startsWith('🎁 '))onGift?.(e.text)
         if(!e.mine) {
-          if(document.hidden||!document.hasFocus())notify()
+          notify()
           read=e.id
           markSeen()
         }

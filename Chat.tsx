@@ -6,7 +6,7 @@ import {QuestionGame} from './QuestionGame'
 import { useEffect, useRef, useState } from 'react'
 import { House, Save, Flag, Ban, LogOut, Reply, Users, ShieldAlert, ShieldCheck, X, Smile, Send, FastForward, EllipsisVertical } from 'lucide-react'
 import {copies} from './SavedChats'
-import {Heart,Share2,UserPlus,Gift,Trophy,Sparkles,Gamepad2,Bell,RefreshCw} from 'lucide-react'
+import {Heart,Share2,UserPlus,Gift,Trophy,Sparkles,Gamepad2,Bell,Volume2,VolumeX,RefreshCw} from 'lucide-react'
 import {useAlerts} from './alerts'
 import {rounds,reactions} from './protocol'
 import { chatService, type Message, type Snapshot } from './chat-service'
@@ -343,6 +343,11 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
               onClick={()=>ask(key)}><Icon size={18} aria-hidden="true"/>
               {key==='save'?t('এই ডিভাইসে চ্যাট সেভ করুন','Save chat on this device'):actions[key]}</button>)}
             <hr className="my-1 border-stone-200"/>
+            <button role="switch" aria-checked={alerts.sound} onClick={alerts.toggleSound}>
+              {alerts.sound?<Volume2 size={18} aria-hidden="true"/>:<VolumeX size={18} aria-hidden="true"/>}
+              {t('মেসেজের শব্দ','Message sound')}
+              <span className="alert-switch" aria-hidden="true"/>
+            </button>
             <button role="switch" aria-checked={alerts.on} aria-disabled={alerts.pending} onClick={alerts.pending?undefined:alerts.toggle}>
               <Bell size={18} aria-hidden="true"/>{t('বার্তার নোটিফিকেশন','Message alerts')}
               <span className="alert-switch" aria-hidden="true"/>
