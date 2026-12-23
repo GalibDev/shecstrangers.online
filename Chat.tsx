@@ -6,7 +6,7 @@ import {QuestionGame} from './QuestionGame'
 import { useEffect, useRef, useState } from 'react'
 import { House, Save, Flag, Ban, LogOut, Reply, Users, ShieldAlert, ShieldCheck, X, Smile, Send, FastForward, EllipsisVertical } from 'lucide-react'
 import {copies} from './SavedChats'
-import {Heart,Share2,UserPlus,Gift,Trophy,Gamepad2,Bell,RefreshCw} from 'lucide-react'
+import {Heart,Share2,UserPlus,Gift,Trophy,Sparkles,Gamepad2,Bell,RefreshCw} from 'lucide-react'
 import {useAlerts} from './alerts'
 import {rounds,reactions} from './protocol'
 import { chatService, type Message, type Snapshot } from './chat-service'
@@ -22,6 +22,29 @@ type Props = {
 }
 type Action = 'home'|'save'|'next'|'report'|'block'|'end'
 const menuItems=[['home',House],['save',Save],['report',Flag],['block',Ban],['end',LogOut]] as const
+
+const starters = [
+  ['ক্লাস শেষে চা নাকি ফুচকা?', 'Tea or fuchka after class?'],
+  ['আজকের দিনটা এক কথায় কেমন ছিল?', 'How would you describe today in one word?'],
+  ['কোন গানটা ইদানীং বারবার শুনছ?', 'What song have you had on repeat lately?'],
+  ['একদিনের জন্য শিক্ষক হলে কী করতে?', 'What would you do as a teacher for a day?'],
+  ['ক্যাম্পাসের সবচেয়ে মজার স্মৃতি কী?', 'What’s your funniest campus memory?'],
+  ['আগামীকাল ছুটি পেলে কী করবে?', 'How would you spend tomorrow if classes were cancelled?']
+] as const
+
+function Icebreaker({t,choose}:{t:Props['t'],choose:(text:string)=>void}) {
+  const [index,setIndex]=useState(()=>Math.floor(Math.random()*starters.length))
+  const [bn,en]=starters[index]
+  const question=t(bn,en)
+  return <div className="icebreaker">
+    <button type="button" onClick={()=>choose(question)}>
+      <Sparkles size={16}/><span><b>{t('আইস ব্রেকার','Ice Breaker')}</b> · {question}</span>
+    </button>
+    <button type="button" aria-label={t('অন্য প্রশ্ন','Another question')} onClick={()=>setIndex((index+1)%starters.length)}>
+      <RefreshCw size={16}/>
+    </button>
+  </div>
+}
 
 export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
   const [state,update] = useState<Snapshot>({status:'searching',messages:[],typing:false})
@@ -418,6 +441,10 @@ export function Chat({t,worldwide,interests,ids,home,leave}:Props) {
         <div className="strike-meter" aria-hidden="true">{Array.from({length:6},(_,i)=><i key={i} className={i<level?'filled':''}/>)}</div>
         <small>{t('৩০ দিন নিয়ম মেনে চললে সতর্কতা রিসেট হবে।','Strikes reset after 30 days without a violation.')}</small>
         </aside></div>}
+      {connected&&!draft&&!reply&&!emoji&&!state.game&&<Icebreaker t={t} choose={text=>{
+        setDraft(text)
+        input.current?.focus()
+      }}/>}
       <form className="composer" onSubmit={e=>{
         e.preventDefault()
         if(!connected || !draft.trim()) return

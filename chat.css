@@ -109,3 +109,9 @@ body:has(.session) { overflow:hidden }
 @keyframes party-rise{0%,100%{opacity:0;transform:translateY(14px)}15%,85%{opacity:1;transform:none}100%{transform:translateY(-24px)}}
 @keyframes party-beat{50%{transform:scale(1.22) rotate(-6deg)}}
 @media(max-width:440px){.peer:has(.like-chat){gap:3px;padding-inline:8px;flex-wrap:wrap}.peer:has(.like-chat)>div:first-of-type{min-width:0;flex:1 1 65px;overflow-wrap:anywhere}}
+
+.icebreaker { display:flex; align-items:center; align-self:center; max-width:100%; background:#f5f0ff; border:1px solid #e4d9fc; border-radius:20px; color:#5921ac; margin-top:4px; flex:none }
+.icebreaker button { display:flex; align-items:center; justify-content:center; min-height:40px; min-width:40px; gap:7px; padding:5px 10px; text-align:left; font-size:14px; line-height:1.35; border-radius:20px }
+.icebreaker svg { flex:none }
+.icebreaker button:last-child { flex:none }
+.icebreaker button:hover { background:#ebe1ff }
